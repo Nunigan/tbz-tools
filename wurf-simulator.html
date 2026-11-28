@@ -129,7 +129,7 @@
 
 <section class="controls" id="ctl-wurf">
   <label><span class="cv">Abschussgeschwindigkeit <i>v</i>₀</span><input id="w-v0s" type="range" min="1" max="30" step="0.5" value="12"><input id="w-v0" type="number" min="1" max="30" step="0.5" value="12"> m/s</label>
-  <label>Winkel <i>α</i><input id="w-als" type="range" min="0" max="90" step="1" value="45"><input id="w-al" type="number" min="0" max="90" step="1" value="45"> °</label>
+  <label>Winkel <i>α</i><input id="w-als" type="range" min="0" max="360" step="1" value="45"><input id="w-al" type="number" min="0" max="360" step="1" value="45"> °</label>
   <label>Abwurfhöhe <i>h</i>₀<input id="w-h0s" type="range" min="0" max="20" step="0.5" value="0"><input id="w-h0" type="number" min="0" max="20" step="0.5" value="0"> m</label>
   <span class="sep"></span>
   <label><input id="w-vec" type="checkbox" checked> Vektoren</label>
@@ -322,7 +322,7 @@ const S={
 };
 const PLANETS=[{n:'Mond',g:1.62},{n:'Mars',g:3.71},{n:'Venus',g:8.87},{n:'Erde',g:9.81},{n:'Saturn',g:10.4},{n:'Neptun',g:11.2},{n:'Jupiter',g:24.8},{n:'Planet X',g:0}];
 const INTRO={
-  wurf:'Eine Kugel wird mit v₀ unter dem Winkel α aus der Höhe h₀ abgeworfen. Beobachten Sie, wie sich der Geschwindigkeitsvektor und seine Komponenten entlang der Bahn ändern. «Schatten» zeigt die waagrechte und die senkrechte Bewegung getrennt auf den Achsen.',
+  wurf:'Eine Kugel wird mit v₀ unter dem Winkel α (0° bis 360°, gegen die x-Achse gemessen) aus der Höhe h₀ abgeworfen. Beobachten Sie, wie sich der Geschwindigkeitsvektor und seine Komponenten entlang der Bahn ändern. «Schatten» zeigt die waagrechte und die senkrechte Bewegung getrennt auf den Achsen.',
   zwei:'Einstiegsversuch: Eine Kugel wird waagrecht abgeschossen, gleichzeitig wird daneben eine zweite fallen gelassen. Welche landet zuerst?',
   affe:'Eine Kanone zielt genau auf ein hängendes Ziel. Im Moment des Abschusses fällt das Ziel. Trifft die Kugel trotzdem? Der klassische Demoversuch («Affenschuss»), hier digital.',
   reichweite:'Bei festem v₀: Wie weit fliegt die Kugel je nach Abwurfwinkel α? Jeder Wurf wird als Messpunkt eingetragen, die Bahn bleibt grau stehen.',
@@ -342,8 +342,9 @@ function build(keepT){
   const s=S[mode];
   if(mode==='wurf'){
     const p=proj(0,s.h0,s.v0,s.al,G);
-    const xmax=Math.max(p.range,p.hmax*0.6,2)*1.06, ymax=Math.max(p.hmax,s.h0,1)*1.15;
-    cur={T:p.T,p,bounds:{xmin:-xmax*0.04,xmax,ymin:0,ymax}};
+    const xmax=Math.max(Math.abs(p.range),p.hmax*0.6,2)*1.06, ymax=Math.max(p.hmax,s.h0,1)*1.15;
+    // Wurf nach links (90° < α < 270°): Ausschnitt spiegeln
+    cur={T:p.T,p,bounds:p.vx<-1e-9?{xmin:-xmax,xmax:xmax*0.04,ymin:0,ymax}:{xmin:-xmax*0.04,xmax,ymin:0,ymax}};
   }else if(mode==='zwei'){
     const A=proj(0,s.h,s.v0,0,G), B=proj(-0.3,s.h,0,0,G);
     const xmax=Math.max(A.range,0.8)*1.1+0.3;
@@ -370,6 +371,7 @@ function build(keepT){
   if(!keepT)t=0; else t=Math.min(t,cur.T);
   $('tslider').max=cur.T; $('tslider').value=t;
   $('banner').className='banner';
+  if(mode==='wurf'&&cur.T<1e-9){$('banner').className='banner bad';$('banner').textContent='Kein Flug: Die Kugel startet am Boden und nicht nach oben. h₀ erhöhen.';}
   draw();
 }
 function launchSpeed(p){return (0.5+0.45*p)*(1+(Math.random()-0.5)*0.03);}
@@ -417,8 +419,9 @@ function gridAxes(c,v,xlab,ylab){
   for(let y=Math.ceil(b.ymin/st)*st;y<=b.ymax+1e-9;y+=st){c.beginPath();c.moveTo(v.X(b.xmin),v.Y(y));c.lineTo(v.X(b.xmax),v.Y(y));c.stroke();if(y>0)c.fillText(fmt(y,st<1?1:0),v.X(b.xmin)-5,v.Y(y));}
   c.strokeStyle=C.ink;c.lineWidth=1.5;c.beginPath();c.moveTo(v.X(b.xmin),v.Y(0));c.lineTo(v.X(b.xmax),v.Y(0));c.stroke();
   c.lineWidth=1;c.beginPath();c.moveTo(v.X(0),v.Y(0));c.lineTo(v.X(0),v.Y(b.ymax));c.stroke();
-  c.fillStyle=C.ink;c.font='12px '+FONT;c.textAlign='right';c.textBaseline='bottom';c.fillText(xlab||'x (m)',v.X(b.xmax),v.Y(0)-4);
-  c.textAlign='left';c.textBaseline='top';c.fillText(ylab||'y (m)',v.X(0)+5,v.Y(b.ymax)+2);
+  const flip=b.xmax<-b.xmin;// y-Achse am rechten Rand: Beschriftungen auf die andere Seite
+  c.fillStyle=C.ink;c.font='12px '+FONT;c.textAlign=flip?'left':'right';c.textBaseline='bottom';c.fillText(xlab||'x (m)',v.X(flip?b.xmin:b.xmax),v.Y(0)-4);
+  c.textAlign=flip?'right':'left';c.textBaseline='top';c.fillText(ylab||'y (m)',v.X(0)+(flip?-5:5),v.Y(b.ymax)+2);
 }
 function strobeStep(T){return niceStep(T/10);}
 function label(c,txt,x,y,color,align){c.font='12px '+FONT;c.fillStyle=color||C.ink;c.textAlign=align||'left';c.textBaseline='middle';c.fillText(txt,x,y);}
@@ -461,7 +464,7 @@ function drawWurf(c,v,s){
     arrow(c,bx,by,bx+vel.vx*k,by-vel.vy*k,C.v,2.6);
     label(c,'v',bx+vel.vx*k+6,by-vel.vy*k-6,C.v);
     if(Math.abs(vel.vx)>0.3)label(c,'vₓ',bx+vel.vx*k/2,by+12,C.x,'center');
-    if(Math.abs(vel.vy)>0.3)label(c,'vᵧ',bx-12,by-vel.vy*k/2,C.y,'right');
+    if(Math.abs(vel.vy)>0.3)label(c,'vᵧ',bx+(vel.vx<0?12:-12),by-vel.vy*k/2,C.y,vel.vx<0?'left':'right');
   }
   ball(c,v.X(q.x),v.Y(q.y),C.ink,6);
 }
