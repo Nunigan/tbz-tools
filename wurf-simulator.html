@@ -169,7 +169,7 @@
 </section>
 
 <section class="controls show" id="ctl-common">
-  <label>Tempo <select id="speed"><option value="0.1">⅒×</option><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option></select></label>
+  <label>Tempo <select id="speed"><option value="0.1">⅒×</option><option value="0.25">¼×</option><option value="0.5" selected>½×</option><option value="1">1×</option></select></label>
   <button id="play" class="primary">▶ Start</button>
   <button id="reset">↺ Zurück</button>
 </section>
@@ -313,7 +313,7 @@ function proj(x0,y0,v0,alphaDeg,g,yG=0){
 }
 
 // ---------- Zustand ----------
-let mode='wurf',t=0,playing=false,speed=1,lastTs=null,cur=null,view=null;
+let mode='wurf',t=0,playing=false,speed=0.5,lastTs=null,cur=null,view=null;
 const S={
   wurf:{v0:12,al:45,h0:0,yB:0,vec:true,shadow:false,strobe:true},
   zwei:{h:2,v0:3,rows:[],reveal:false},
