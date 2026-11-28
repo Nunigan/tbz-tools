@@ -131,6 +131,7 @@
   <label><span class="cv">Abschussgeschwindigkeit <i>v</i>₀</span><input id="w-v0s" type="range" min="1" max="30" step="0.5" value="12"><input id="w-v0" type="number" min="1" max="30" step="0.5" value="12"> m/s</label>
   <label>Winkel <i>α</i><input id="w-als" type="range" min="0" max="360" step="1" value="45"><input id="w-al" type="number" min="0" max="360" step="1" value="45"> °</label>
   <label>Abwurfhöhe <i>h</i>₀<input id="w-h0s" type="range" min="0" max="20" step="0.5" value="0"><input id="w-h0" type="number" min="0" max="20" step="0.5" value="0"> m</label>
+  <label title="Lage des Bodens im Koordinatensystem; negativ = Boden unterhalb der x-Achse">Boden bei <i>y</i> =<input id="w-ybs" type="range" min="-20" max="0" step="0.5" value="0"><input id="w-yb" type="number" min="-20" max="0" step="0.5" value="0"> m</label>
   <span class="sep"></span>
   <label><input id="w-vec" type="checkbox" checked> Vektoren</label>
   <label><input id="w-shadow" type="checkbox"> Schatten auf den Achsen</label>
@@ -300,9 +301,9 @@ const fmt=(v,d)=>(Math.abs(v)<5e-13?0:v).toFixed(d);
 function niceStep(raw){if(!(raw>0))return 1;const p=Math.pow(10,Math.floor(Math.log10(raw)));const m=raw/p;return (m<1.5?1:m<3.5?2:m<7.5?5:10)*p;}
 
 // ---------- Physik ----------
-function proj(x0,y0,v0,alphaDeg,g){
+function proj(x0,y0,v0,alphaDeg,g,yG=0){
   const a=alphaDeg*Math.PI/180,vx=v0*Math.cos(a),vy=v0*Math.sin(a);
-  const T=(vy+Math.sqrt(Math.max(0,vy*vy+2*g*y0)))/g;
+  const T=Math.max(0,(vy+Math.sqrt(Math.max(0,vy*vy+2*g*(y0-yG))))/g);
   return{x0,y0,v0,alpha:alphaDeg,vx,vy,g,T,
     pos:t=>({x:x0+vx*t,y:y0+vy*t-0.5*g*t*t}),
     vel:t=>({vx,vy:vy-g*t}),
@@ -314,7 +315,7 @@ function proj(x0,y0,v0,alphaDeg,g){
 // ---------- Zustand ----------
 let mode='wurf',t=0,playing=false,speed=1,lastTs=null,cur=null,view=null;
 const S={
-  wurf:{v0:12,al:45,h0:0,vec:true,shadow:false,strobe:true},
+  wurf:{v0:12,al:45,h0:0,yB:0,vec:true,shadow:false,strobe:true},
   zwei:{h:2,v0:3,rows:[],reveal:false},
   affe:{v0:12,xT:8,yT:6,hK:1,fall:true,explain:false},
   reichweite:{v0:15,al:45,h0:0,rows:[],reveal:false},
@@ -322,7 +323,7 @@ const S={
 };
 const PLANETS=[{n:'Mond',g:1.62},{n:'Mars',g:3.71},{n:'Venus',g:8.87},{n:'Erde',g:9.81},{n:'Saturn',g:10.4},{n:'Neptun',g:11.2},{n:'Jupiter',g:24.8},{n:'Planet X',g:0}];
 const INTRO={
-  wurf:'Eine Kugel wird mit v₀ unter dem Winkel α (0° bis 360°, gegen die x-Achse gemessen) aus der Höhe h₀ abgeworfen. Beobachten Sie, wie sich der Geschwindigkeitsvektor und seine Komponenten entlang der Bahn ändern. «Schatten» zeigt die waagrechte und die senkrechte Bewegung getrennt auf den Achsen.',
+  wurf:'Eine Kugel wird mit v₀ unter dem Winkel α (0° bis 360°, gegen die x-Achse gemessen) aus der Höhe h₀ abgeworfen. Liegt der Boden unterhalb der x-Achse, werden auch die y-Werte negativ. Beobachten Sie, wie sich der Geschwindigkeitsvektor und seine Komponenten entlang der Bahn ändern. «Schatten» zeigt die waagrechte und die senkrechte Bewegung getrennt auf den Achsen.',
   zwei:'Einstiegsversuch: Eine Kugel wird waagrecht abgeschossen, gleichzeitig wird daneben eine zweite fallen gelassen. Welche landet zuerst?',
   affe:'Eine Kanone zielt genau auf ein hängendes Ziel. Im Moment des Abschusses fällt das Ziel. Trifft die Kugel trotzdem? Der klassische Demoversuch («Affenschuss»), hier digital.',
   reichweite:'Bei festem v₀: Wie weit fliegt die Kugel je nach Abwurfwinkel α? Jeder Wurf wird als Messpunkt eingetragen, die Bahn bleibt grau stehen.',
@@ -341,10 +342,10 @@ const SUB={wurf:'Schiefer Wurf',zwei:'Zwei Kugeln',affe:'Affenschuss',reichweite
 function build(keepT){
   const s=S[mode];
   if(mode==='wurf'){
-    const p=proj(0,s.h0,s.v0,s.al,G);
-    const xmax=Math.max(Math.abs(p.range),p.hmax*0.6,2)*1.06, ymax=Math.max(p.hmax,s.h0,1)*1.15;
+    const p=proj(0,s.h0,s.v0,s.al,G,s.yB);
+    const xmax=Math.max(Math.abs(p.range),(p.hmax-s.yB)*0.6,2)*1.06, ymax=Math.max(p.hmax,s.h0,1)*1.15, ymin=s.yB;
     // Wurf nach links (90° < α < 270°): Ausschnitt spiegeln
-    cur={T:p.T,p,bounds:p.vx<-1e-9?{xmin:-xmax,xmax:xmax*0.04,ymin:0,ymax}:{xmin:-xmax*0.04,xmax,ymin:0,ymax}};
+    cur={T:p.T,p,bounds:p.vx<-1e-9?{xmin:-xmax,xmax:xmax*0.04,ymin,ymax}:{xmin:-xmax*0.04,xmax,ymin,ymax}};
   }else if(mode==='zwei'){
     const A=proj(0,s.h,s.v0,0,G), B=proj(-0.3,s.h,0,0,G);
     const xmax=Math.max(A.range,0.8)*1.1+0.3;
@@ -371,7 +372,7 @@ function build(keepT){
   if(!keepT)t=0; else t=Math.min(t,cur.T);
   $('tslider').max=cur.T; $('tslider').value=t;
   $('banner').className='banner';
-  if(mode==='wurf'&&cur.T<1e-9){$('banner').className='banner bad';$('banner').textContent='Kein Flug: Die Kugel startet am Boden und nicht nach oben. h₀ erhöhen.';}
+  if(mode==='wurf'&&cur.T<1e-9){$('banner').className='banner bad';$('banner').textContent='Kein Flug: Die Kugel startet am Boden und nicht nach oben. h₀ erhöhen oder Boden tiefer legen.';}
   draw();
 }
 function launchSpeed(p){return (0.5+0.45*p)*(1+(Math.random()-0.5)*0.03);}
@@ -416,9 +417,9 @@ function gridAxes(c,v,xlab,ylab){
   c.textAlign='center';c.textBaseline='top';
   for(let x=Math.ceil(b.xmin/st)*st;x<=b.xmax+1e-9;x+=st){c.beginPath();c.moveTo(v.X(x),v.Y(b.ymax));c.lineTo(v.X(x),v.Y(b.ymin));c.stroke();c.fillText(fmt(x,st<1?1:0),v.X(x),v.Y(0)+5);}
   c.textAlign='right';c.textBaseline='middle';
-  for(let y=Math.ceil(b.ymin/st)*st;y<=b.ymax+1e-9;y+=st){c.beginPath();c.moveTo(v.X(b.xmin),v.Y(y));c.lineTo(v.X(b.xmax),v.Y(y));c.stroke();if(y>0)c.fillText(fmt(y,st<1?1:0),v.X(b.xmin)-5,v.Y(y));}
+  for(let y=Math.ceil(b.ymin/st)*st;y<=b.ymax+1e-9;y+=st){c.beginPath();c.moveTo(v.X(b.xmin),v.Y(y));c.lineTo(v.X(b.xmax),v.Y(y));c.stroke();if(Math.abs(y)>1e-9)c.fillText(fmt(y,st<1?1:0),v.X(b.xmin)-5,v.Y(y));}
   c.strokeStyle=C.ink;c.lineWidth=1.5;c.beginPath();c.moveTo(v.X(b.xmin),v.Y(0));c.lineTo(v.X(b.xmax),v.Y(0));c.stroke();
-  c.lineWidth=1;c.beginPath();c.moveTo(v.X(0),v.Y(0));c.lineTo(v.X(0),v.Y(b.ymax));c.stroke();
+  c.lineWidth=1;c.beginPath();c.moveTo(v.X(0),v.Y(Math.min(0,b.ymin)));c.lineTo(v.X(0),v.Y(b.ymax));c.stroke();
   const flip=b.xmax<-b.xmin;// y-Achse am rechten Rand: Beschriftungen auf die andere Seite
   c.fillStyle=C.ink;c.font='12px '+FONT;c.textAlign=flip?'left':'right';c.textBaseline='bottom';c.fillText(xlab||'x (m)',v.X(flip?b.xmin:b.xmax),v.Y(0)-4);
   c.textAlign=flip?'right':'left';c.textBaseline='top';c.fillText(ylab||'y (m)',v.X(0)+(flip?-5:5),v.Y(b.ymax)+2);
@@ -445,6 +446,12 @@ function draw(){
 
 function drawWurf(c,v,s){
   const p=cur.p;gridAxes(c,v);
+  if(s.yB<0){// Boden unterhalb der x-Achse
+    const gy=v.Y(s.yB),x1=v.X(v.b.xmin),x2=v.X(v.b.xmax);
+    c.fillStyle='#EDE4D6';c.fillRect(x1,gy,x2-x1,8);
+    c.strokeStyle=C.board;c.lineWidth=2;c.beginPath();c.moveTo(x1,gy);c.lineTo(x2,gy);c.stroke();
+    label(c,'Boden (y = '+fmt(s.yB,1)+' m)',p.vx<-1e-9?x1+4:x2-4,gy+20,C.board,p.vx<-1e-9?'left':'right');
+  }
   c.strokeStyle=C.ghost;c.lineWidth=1.2;c.setLineDash([4,4]);pathOf(c,p,0,p.T,v);c.setLineDash([]);
   c.strokeStyle=C.ink;c.lineWidth=2.2;pathOf(c,p,0,t,v);
   if(s.strobe){const st=strobeStep(p.T);for(let tt=0;tt<=t+1e-9&&tt<=p.T;tt+=st){const q=p.pos(tt);ball(c,v.X(q.x),v.Y(q.y),C.soft,3);}}
@@ -694,7 +701,7 @@ function bindPair(idS,idN,obj,key,after){
   sl.addEventListener('input',()=>on(sl));nu.addEventListener('change',()=>on(nu));
 }
 const rebuild=()=>{playing=false;$('play').textContent=mode==='affe'||mode==='gmessen'?'▶ Schuss':'▶ Start';build(false);};
-bindPair('w-v0s','w-v0',S.wurf,'v0',rebuild);bindPair('w-als','w-al',S.wurf,'al',rebuild);bindPair('w-h0s','w-h0',S.wurf,'h0',rebuild);
+bindPair('w-v0s','w-v0',S.wurf,'v0',rebuild);bindPair('w-als','w-al',S.wurf,'al',rebuild);bindPair('w-h0s','w-h0',S.wurf,'h0',rebuild);bindPair('w-ybs','w-yb',S.wurf,'yB',rebuild);
 bindPair('z-hs','z-h',S.zwei,'h',rebuild);bindPair('z-v0s','z-v0',S.zwei,'v0',rebuild);
 bindPair('a-v0s','a-v0',S.affe,'v0',rebuild);bindPair('a-xs','a-x',S.affe,'xT',rebuild);bindPair('a-ys','a-y',S.affe,'yT',rebuild);
 bindPair('r-v0s','r-v0',S.reichweite,'v0',()=>{rebuild();renderRTable();});bindPair('r-als','r-al',S.reichweite,'al',rebuild);bindPair('r-h0s','r-h0',S.reichweite,'h0',()=>{rebuild();renderRTable();});
