@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Schnitt-Trainer</title>
+<!--
+  Schnitt-Trainer (TZ Kap. 2.6 Schnitte): Schnittlinie in der Draufsicht
+  selbst ziehen (gerade oder mit Stufen) und sofort den Schnitt A–A und das
+  aufgeschnittene Werkstück in 3D sehen. Zwei Übungen: «Schnitt zuordnen»
+  (zur Schnittlinie den richtigen Schnitt wählen) und «Schnittverlauf
+  finden» (Linie so legen, dass der vorgegebene Schnitt entsteht).
+  Eine Datei ohne Abhängigkeiten, läuft lokal im Browser.
+
+  Alle Werkstücke sind selbst erfunden (nichts aus Skript oder Lehrbuch).
+  Sie bestehen aus Quadern und senkrechten Zylindern, die der Reihe nach
+  addiert (+) oder abgezogen (–) werden. Alle Bilder (Draufsicht, Schnitt,
+  3D) entstehen aus demselben Modell: pro Bildpunkt ein Sichtstrahl, der
+  erste Treffer liefert Tiefe und Flächennormale; Kanten werden dort
+  gezeichnet, wo Tiefe oder Normale springen. Der Schnitt ist die Ansicht
+  des Körpers, von dem der Teil vor der Schnittlinie abgezogen wurde.
+  Konvention: x nach rechts, y nach hinten, z nach oben; in der Draufsicht
+  liegt die Vorderseite unten.
+-->
+<style>
+  :root{
+    --paper:#F6F7F4; --grid:#E3E7E0; --ink:#1E2A38; --ink-soft:#5B6878; --rule:#9AA6B4;
+    --blue:#2F5DA8; --blue-wash:#DCE4F5; --ok:#2E7D4F; --ok-wash:#DDEFE3;
+    --bad:#B3402F; --bad-wash:#F5DDD8;
+    --font:"Avenir Next","Segoe UI",Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);
+    background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+    background-size:24px 24px}
+  body{padding:20px 22px 40px;max-width:1180px;margin:0 auto;font-size:15px;line-height:1.4}
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;border-bottom:1.5px solid var(--ink);padding-bottom:10px;margin-bottom:14px}
+  h1{font-size:22px;font-weight:600;margin:0;letter-spacing:-.01em}
+  h1 span{color:var(--blue);font-weight:500}
+  header label{font-size:13px;color:var(--ink-soft)}
+  select{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--rule);padding:4px 8px;border-radius:3px}
+  .stats{display:flex;gap:22px;margin-left:auto;font-variant-numeric:tabular-nums}
+  .stat{display:flex;flex-direction:column;line-height:1.1}
+  .stat b{font-size:20px;font-weight:600}
+  .stat small{color:var(--ink-soft);font-size:12px}
+  .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+  .tab{font:inherit;background:#fff;border:1.5px solid var(--rule);border-radius:3px;padding:7px 12px;cursor:pointer;color:var(--ink)}
+  .tab:hover{border-color:var(--ink)}
+  .tab.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
+  .task{background:#fff;border:1.5px solid var(--rule);border-left:5px solid var(--blue);border-radius:3px;padding:9px 14px;margin-bottom:16px}
+  main{display:grid;grid-template-columns:minmax(300px,1fr) minmax(320px,1.05fr);gap:24px;align-items:start}
+  @media (max-width:860px){main{grid-template-columns:1fr}}
+  .sheet{background:#fff;border:1.5px solid var(--ink);position:relative;margin-bottom:14px}
+  .sheet .title{position:absolute;left:0;top:0;background:var(--ink);color:#fff;font-size:12px;padding:3px 9px;letter-spacing:.02em;z-index:2}
+  .sheet .inner{padding:28px 10px 10px}
+  canvas{display:block;width:100%;height:auto;touch-action:none}
+  #cTop.live{cursor:grab}
+  #c3d{cursor:grab}
+  .hint{color:var(--ink-soft);font-size:13px;margin:8px 2px 0}
+  .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 0}
+  .tool{font:inherit;background:#fff;border:1.5px solid var(--rule);border-radius:3px;padding:6px 10px;cursor:pointer;color:var(--ink)}
+  .tool:hover{border-color:var(--ink)}
+  .tool.on{border-color:var(--ink);background:var(--blue-wash);font-weight:600}
+  .tool:disabled{opacity:.45;cursor:not-allowed}
+  .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 0}
+  button.primary{font:inherit;font-weight:600;background:var(--ink);color:#fff;border:0;padding:9px 16px;border-radius:3px;cursor:pointer}
+  button.primary:hover{background:var(--blue)}
+  button.ghost{font:inherit;background:transparent;color:var(--ink-soft);border:1px solid var(--rule);padding:6px 10px;border-radius:3px;cursor:pointer}
+  button.ghost:hover{color:var(--ink);border-color:var(--ink)}
+  .feedback{margin:12px 0 14px;padding:11px 14px;border:1.5px solid var(--rule);background:#fff;border-radius:3px;font-size:14px}
+  .feedback.ok{border-color:var(--ok);background:var(--ok-wash)}
+  .feedback.bad{border-color:var(--bad);background:var(--bad-wash)}
+  .feedback:empty{display:none}
+  .cands{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+  @media (max-width:480px){.cands{grid-template-columns:1fr}}
+  .cand{background:#fff;border:1.5px solid var(--rule);border-radius:3px;padding:22px 6px 6px;position:relative;cursor:pointer}
+  .cand:hover{border-color:var(--ink)}
+  .cand b{position:absolute;left:8px;top:3px;font-size:14px}
+  .cand.ok{border-color:var(--ok);background:var(--ok-wash)}
+  .cand.bad{border-color:var(--bad);background:var(--bad-wash)}
+  .cand.done{cursor:default}
+  .howto{background:#fff;border:1.5px solid var(--rule);border-radius:3px;padding:8px 14px;margin:0 0 16px;font-size:14px}
+  .howto summary{cursor:pointer;font-weight:600;color:var(--blue)}
+  .howto ul{margin:8px 0 4px;padding-left:20px}
+  .howto li{margin:4px 0}
+  .off{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Schnitt-Trainer <span>· Schnittlinie ziehen, Schnitt sehen</span></h1>
+  <label id="partLabel">Werkstück
+    <select id="partSel"></select>
+  </label>
+  <div class="stats" id="stats">
+    <div class="stat"><b id="sOk">0</b><small>richtig</small></div>
+    <div class="stat"><b id="sAll">0</b><small>Aufgaben</small></div>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab on" data-mode="frei">Frei schneiden</button>
+  <button class="tab" data-mode="zuordnen">Übung 1: Schnitt zuordnen</button>
+  <button class="tab" data-mode="finden">Übung 2: Schnittverlauf finden</button>
+</div>
+
+<div class="task" id="task"></div>
+
+<details class="howto">
+  <summary>So funktioniert es</summary>
+  <ul>
+    <li><b>Linie verschieben:</b> ein Linienstück (runder Griff) quer zur Linie ziehen. Die Linie rastet in den Bohrungsmitten ein.</li>
+    <li><b>Stufe:</b> mit «Stufe +» knickt die Linie ab. Jedes Stück lässt sich einzeln verschieben, der Knick (eckiger Griff) der Linie entlang.</li>
+    <li><b>Pfeile</b> zeigen die Blickrichtung. Der Teil <i>vor</i> der Linie wird weggedacht; gezeichnet wird, was man in Pfeilrichtung sieht.</li>
+    <li><b>Schraffiert</b> ist, wo der Schnitt durch Material geht. Am Knick gibt es im Schnitt keine Kante.</li>
+    <li><b>3D-Bild</b> mit der Maus oder dem Finger drehen.</li>
+  </ul>
+</details>
+
+<main>
+  <section>
+    <div class="sheet">
+      <div class="title">Draufsicht mit Schnittlinie</div>
+      <div class="inner"><canvas id="cTop"></canvas></div>
+    </div>
+    <div class="tools" id="lineTools">
+      <button class="tool" id="bAxis">Linie waagrecht ⇄ senkrecht</button>
+      <button class="tool" id="bFlip">Blickrichtung umkehren</button>
+      <button class="tool" id="bAdd">Stufe +</button>
+      <button class="tool" id="bDel">Stufe –</button>
+    </div>
+    <p class="hint" id="topHint">Vorderseite des Werkstücks ist unten. Raster 0.5 mm.</p>
+    <div class="actions" id="actFinden">
+      <button class="primary" id="bCheck">Prüfen</button>
+      <button class="ghost" id="bTip">Tipp</button>
+      <button class="ghost" id="bNext2">Neue Aufgabe</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="sheet" id="shTarget">
+      <div class="title">Ziel: so soll der Schnitt A–A aussehen</div>
+      <div class="inner"><canvas id="cTarget"></canvas></div>
+    </div>
+    <div id="boxCands">
+      <div class="cands" id="cands"></div>
+    </div>
+    <div class="feedback" id="fb"></div>
+    <div class="actions off" id="actZu" style="margin:0 0 14px">
+      <button class="primary" id="bNext1">Nächste Aufgabe</button>
+    </div>
+    <div class="sheet" id="shSec">
+      <div class="title" id="secTitle">Schnitt A–A</div>
+      <div class="inner"><canvas id="cSec"></canvas></div>
+    </div>
+    <div class="sheet" id="sh3d">
+      <div class="title">3D</div>
+      <div class="inner"><canvas id="c3d"></canvas>
+        <div class="tools">
+          <button class="tool on" id="bCut">aufgeschnitten</button>
+          <button class="tool" id="bPlane">mit Schnittebene</button>
+          <button class="tool" id="bWhole">ganz</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+// ============================================================================
+// Werkstücke: Quader B(x0,x1,y0,y1,z0,z1) und senkrechte Zylinder C(cx,cy,r,z0,z1),
+// der Reihe nach addiert ('+') oder abgezogen ('-'). Masse in mm.
+// Aufgabenlinien: a = Richtung der Linie ('x' waagrecht, 'y' senkrecht in der
+// Draufsicht), d = Blickrichtung (+1: nach hinten bzw. nach rechts),
+// l = Lagen der Linienstücke, k = Knickstellen.
+// ============================================================================
+const B=(x0,x1,y0,y1,z0,z1)=>({t:0,lo:[x0,y0,z0],hi:[x1,y1,z1]});
+const C=(cx,cy,r,z0,z1)=>({t:1,cx,cy,r,z0,z1});
+const PARTS=[
+  {name:"Klotz mit Steg",size:[80,44,32],ops:[
+    ['+',B(0,80,0,44,0,12)],['+',B(24,56,0,44,12,32)],
+    ['-',C(40,22,5,-1,33)],['-',C(40,22,10,22,33)],
+    ['-',C(10,11,4,-1,13)],['-',C(70,33,4,-1,13)]],
+   tasks:[{a:'x',d:1,l:[22],k:[]},{a:'x',d:1,l:[11,22,33],k:[19,61]},{a:'y',d:1,l:[40],k:[]},{a:'x',d:-1,l:[33],k:[]}]},
+  {name:"Platte mit Tasche",size:[90,60,16],ops:[
+    ['+',B(0,90,0,60,0,16)],['-',B(30,60,18,42,6,17)],['-',C(45,30,6,-1,7)],
+    ['-',C(10,10,4,-1,17)],['-',C(80,10,4,-1,17)],['-',C(10,50,4,-1,17)],['-',C(80,50,4,-1,17)],
+    ['-',C(10,10,7,11,17)],['-',C(80,50,7,11,17)]],
+   tasks:[{a:'x',d:1,l:[30],k:[]},{a:'x',d:1,l:[10,30,50],k:[22,68]},{a:'y',d:1,l:[45],k:[]},{a:'x',d:1,l:[10],k:[]},{a:'y',d:-1,l:[10],k:[]}]},
+  {name:"Lagerbock",size:[100,50,36],ops:[
+    ['+',B(0,100,0,50,0,10)],['+',C(50,25,20,10,36)],
+    ['-',C(50,25,11,-1,37)],['-',C(50,25,15,28,37)],
+    ['-',B(10,18,21,29,-1,11)],['-',C(10,25,4,-1,11)],['-',C(18,25,4,-1,11)],
+    ['-',B(82,90,21,29,-1,11)],['-',C(82,25,4,-1,11)],['-',C(90,25,4,-1,11)],
+    ['-',C(12,8,3,4,11)],['-',C(88,42,3,4,11)]],
+   tasks:[{a:'x',d:1,l:[25],k:[]},{a:'x',d:1,l:[8,25,42],k:[25,75]},{a:'y',d:1,l:[50],k:[]},{a:'y',d:-1,l:[14],k:[]}]},
+  {name:"Flansch",size:[100,100,34],ops:[
+    ['+',C(50,50,45,0,12)],['+',C(50,50,22,12,34)],
+    ['-',C(50,50,12,-1,35)],['-',C(50,50,16,26,35)],
+    ['-',C(83,50,4.5,-1,13)],['-',C(17,50,4.5,-1,13)],['-',C(50,83,4.5,-1,13)],['-',C(50,17,4.5,-1,13)],
+    ['-',C(83,50,7,8,13)],['-',C(17,50,7,8,13)],
+    ['-',C(73,73,3,-1,13)],['-',C(27,27,3,-1,13)]],
+   tasks:[{a:'x',d:1,l:[50],k:[]},{a:'y',d:1,l:[50],k:[]},{a:'x',d:1,l:[27,50],k:[31]},{a:'x',d:-1,l:[73],k:[]}]},
+  {name:"Stufenklotz",size:[90,50,36],ops:[
+    ['+',B(0,90,0,50,0,10)],['+',B(0,60,0,50,10,22)],['+',B(0,30,0,50,22,36)],
+    ['-',C(15,25,6,14,37)],['-',C(45,14,4,-1,23)],['-',C(45,36,4,14,23)],
+    ['-',B(70,80,15,35,-1,11)],['-',C(75,15,5,-1,11)],['-',C(75,35,5,-1,11)]],
+   tasks:[{a:'x',d:1,l:[25],k:[]},{a:'x',d:1,l:[25,14,25],k:[34,56]},{a:'x',d:1,l:[25,36,25],k:[34,56]},{a:'y',d:1,l:[45],k:[]}]},
+];
+PARTS.forEach(p=>{
+  // Achsen (für Mittellinien und Einrasten): alle Zylinder mit gleicher Mitte
+  const m=new Map();
+  for(const [,q] of p.ops) if(q.t===1){
+    const key=q.cx+"|"+q.cy, a=m.get(key)||{cx:q.cx,cy:q.cy,r:0,z0:1e9,z1:-1e9};
+    a.r=Math.max(a.r,q.r); a.z0=Math.min(a.z0,Math.max(q.z0,0)); a.z1=Math.max(a.z1,Math.min(q.z1,p.size[2]));
+    m.set(key,a);
+  }
+  p.axes=[...m.values()];
+  p.snapX=[...new Set(p.axes.map(a=>a.cx).concat(p.size[0]/2))];
+  p.snapY=[...new Set(p.axes.map(a=>a.cy).concat(p.size[1]/2))];
+});
+
+// ============================================================================
+// Sichtstrahlen
+// ============================================================================
+const BIG=1000, MAXN=48;
+const T0=new Float64Array(MAXN), T1=new Float64Array(MAXN), CAND=new Float64Array(2*MAXN);
+let hT=0,hNx=0,hNy=0,hNz=0,hCut=0,hId=0;
+
+function interval(q,ox,oy,oz,dx,dy,dz,i){
+  let a=-1e30,b=1e30;
+  if(q.t===0){
+    const lo=q.lo,hi=q.hi;
+    if(Math.abs(dx)<1e-12){if(ox<=lo[0]||ox>=hi[0])return false;}
+    else{let u=(lo[0]-ox)/dx,v=(hi[0]-ox)/dx;if(u>v){const s=u;u=v;v=s;}if(u>a)a=u;if(v<b)b=v;}
+    if(Math.abs(dy)<1e-12){if(oy<=lo[1]||oy>=hi[1])return false;}
+    else{let u=(lo[1]-oy)/dy,v=(hi[1]-oy)/dy;if(u>v){const s=u;u=v;v=s;}if(u>a)a=u;if(v<b)b=v;}
+    if(Math.abs(dz)<1e-12){if(oz<=lo[2]||oz>=hi[2])return false;}
+    else{let u=(lo[2]-oz)/dz,v=(hi[2]-oz)/dz;if(u>v){const s=u;u=v;v=s;}if(u>a)a=u;if(v<b)b=v;}
+  }else{
+    if(Math.abs(dz)<1e-12){if(oz<=q.z0||oz>=q.z1)return false;}
+    else{let u=(q.z0-oz)/dz,v=(q.z1-oz)/dz;if(u>v){const s=u;u=v;v=s;}if(u>a)a=u;if(v<b)b=v;}
+    const px=ox-q.cx,py=oy-q.cy,A=dx*dx+dy*dy,Cc=px*px+py*py-q.r*q.r;
+    if(A<1e-12){if(Cc>=0)return false;}
+    else{const Bh=px*dx+py*dy,D=Bh*Bh-A*Cc;if(D<=0)return false;
+      const s=Math.sqrt(D),u=(-Bh-s)/A,v=(-Bh+s)/A;if(u>a)a=u;if(v<b)b=v;}
+  }
+  if(a>=b-1e-9)return false;
+  T0[i]=a;T1[i]=b;return true;
+}
+
+// erster Treffer des Strahls mit dem Körper scene=[{add,q,cut}]; setzt hT, hN*, hCut
+function cast(scene,ox,oy,oz,dx,dy,dz){
+  const n=scene.length;let nc=0;
+  for(let i=0;i<n;i++){
+    if(interval(scene[i].q,ox,oy,oz,dx,dy,dz,i)){CAND[nc++]=T0[i];CAND[nc++]=T1[i];}
+    else{T0[i]=1;T1[i]=0;}
+  }
+  if(!nc)return false;
+  for(let i=1;i<nc;i++){const v=CAND[i];let j=i-1;while(j>=0&&CAND[j]>v){CAND[j+1]=CAND[j];j--;}CAND[j+1]=v;}
+  for(let c=0;c<nc;c++){
+    const t=CAND[c];
+    if(c>0&&t-CAND[c-1]<1e-9)continue;
+    const tm=t+2e-4;let st=false;
+    for(let i=0;i<n;i++) if(T0[i]<tm&&tm<T1[i]) st=scene[i].add;
+    if(!st)continue;
+    // welche Fläche? add: Eintritt, sub: Austritt; Schnittquader bevorzugt
+    let best=-1;
+    for(let i=0;i<n;i++){
+      const s=scene[i];
+      if(s.add?Math.abs(T0[i]-t)<1e-6:Math.abs(T1[i]-t)<1e-6){best=i;if(s.cut)break;}
+    }
+    if(best<0)continue;
+    const q=scene[best].q,px=ox+t*dx,py=oy+t*dy,pz=oz+t*dz;
+    hT=t;hCut=scene[best].cut?1:0;hNx=hNy=hNz=0;
+    if(q.t===0){
+      const p=[px,py,pz],d=[dx,dy,dz];let k=-1,w=0;
+      for(let a=0;a<3;a++) if((Math.abs(p[a]-q.lo[a])<1e-4||Math.abs(p[a]-q.hi[a])<1e-4)&&Math.abs(d[a])>w){w=Math.abs(d[a]);k=a;}
+      if(k===0)hNx=dx>0?-1:1;else if(k===1)hNy=dy>0?-1:1;else hNz=dz>0?-1:1;
+      hId=best*8+k*2+(Math.abs(p[k<0?0:k]-q.lo[k<0?0:k])<1e-4?0:1)+1;
+    }else{
+      const rx=px-q.cx,ry=py-q.cy,rr=Math.hypot(rx,ry);
+      if(Math.abs(rr-q.r)<1e-4&&(Math.abs(dx)+Math.abs(dy))>1e-9){
+        const s=(rx*dx+ry*dy)>0?-1:1;hNx=s*rx/rr;hNy=s*ry/rr;hId=best*8+7;
+      }else{hNz=dz>0?-1:1;hId=best*8+(Math.abs(pz-q.z0)<1e-4?5:6);}
+    }
+    return true;
+  }
+  return false;
+}
+
+// Bild: cam={tl:[x,y,z],r:[..],u:[..],d:[..],mm}; liefert Tiefe, Normale, Klasse
+// (0 nichts, 1 Fläche, 2 Schnittfläche), optional Schnittebene (strips)
+function render(scene,cam,W,H,strips){
+  const N=W*H,dep=new Float32Array(N),nx=new Float32Array(N),ny=new Float32Array(N),nz=new Float32Array(N),
+    cls=new Uint8Array(N),sid=new Uint16Array(N),pl=strips?new Float32Array(N):null;
+  const [dx,dy,dz]=cam.d,r=cam.r,u=cam.u,mm=cam.mm;
+  for(let j=0;j<H;j++){
+    const bx=cam.tl[0]-(j+.5)*mm*u[0],by=cam.tl[1]-(j+.5)*mm*u[1],bz=cam.tl[2]-(j+.5)*mm*u[2];
+    for(let i=0;i<W;i++){
+      const s=(i+.5)*mm,ox=bx+s*r[0],oy=by+s*r[1],oz=bz+s*r[2],p=j*W+i;
+      if(cast(scene,ox,oy,oz,dx,dy,dz)){dep[p]=hT;nx[p]=hNx;ny[p]=hNy;nz[p]=hNz;cls[p]=hCut?2:1;sid[p]=hId;}
+      else dep[p]=1e9;
+      if(pl){
+        let best=1e9;
+        for(const st of strips){
+          const dk=st.k?dy:dx;if(Math.abs(dk)<1e-9)continue;
+          const t=(st.c-(st.k?oy:ox))/dk,m=st.k?ox+t*dx:oy+t*dy,z=oz+t*dz;
+          if(m>=st.a&&m<=st.b&&z>=st.z0&&z<=st.z1&&t<best)best=t;
+        }
+        pl[p]=best;
+      }
+    }
+  }
+  return {W,H,dep,nx,ny,nz,cls,sid,pl,cam};
+}
+
+// Kanten: Klasse wechselt oder zwischen zwei verschiedenen Flächen springt die Tiefe
+// bzw. knickt die Normale (tangentiale und bündige Übergänge geben keine Kante). Zwischen zwei
+// Schnittflächen (Knick des Schnittverlaufs) gibt es keine Kante; skip = Spalten,
+// über die hinweg nicht verglichen wird (Knickstellen im Schnittbild).
+function edges(b,skip){
+  const {W,H,dep,nx,ny,nz,cls,sid}=b,e=new Uint8Array(W*H),thr=Math.max(0.8,4*b.cam.mm);
+  const diff=(p,q)=>{
+    const a=cls[p],c=cls[q];
+    if(a!==c)return true;
+    if(a!==1||sid[p]===sid[q])return false; // gleiche Fläche (auch gekrümmt): keine Kante
+    return Math.abs(dep[p]-dep[q])>thr||nx[p]*nx[q]+ny[p]*ny[q]+nz[p]*nz[q]<0.9;
+  };
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+    const p=j*W+i;
+    if(i+1<W&&!(skip&&skip.has(i))&&diff(p,p+1))e[p]=1;
+    if(j+1<H&&diff(p,p+W))e[p]=1;
+  }
+  return e;
+}
+
+const INK=[30,42,56];
+// mode 'line': weisse Flächen, schraffierte Schnittflächen; 'shade': schattiert
+function paint(cv,b,o){
+  const {W,H,dep,nx,ny,nz,cls,pl,cam}=b,e=edges(b,o.skip);
+  const lw=Math.max(2,Math.round(0.42/cam.mm)),per=Math.max(8,Math.round(2.2/cam.mm)),hw=Math.max(1,Math.round(per/8));
+  cv.width=W;cv.height=H;
+  const ctx=cv.getContext('2d'),img=ctx.createImageData(W,H),D=img.data;
+  const L=cam.light||[0,0,1];
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+    const p=j*W+i,c=cls[p];let R=255,G=255,Bc=255,A=0;
+    if(c===1){A=255;
+      if(o.mode==='shade'){const s=0.66+0.34*Math.max(0,nx[p]*L[0]+ny[p]*L[1]+nz[p]*L[2]);R=238*s;G=240*s;Bc=243*s;}
+    }else if(c===2){A=255;
+      let h;
+      if(o.mode==='shade'){ // Schraffur in der Schnittfläche (Weltkoordinaten)
+        const t=dep[p],x=cam.tl[0]+(i+.5)*cam.mm*cam.r[0]-(j+.5)*cam.mm*cam.u[0]+t*cam.d[0],
+          y=cam.tl[1]+(i+.5)*cam.mm*cam.r[1]-(j+.5)*cam.mm*cam.u[1]+t*cam.d[1],
+          z=cam.tl[2]+(i+.5)*cam.mm*cam.r[2]-(j+.5)*cam.mm*cam.u[2]+t*cam.d[2];
+        const v=(Math.abs(ny[p])>0.5?x:y)+z;h=((v%2.4)+2.4)%2.4<0.45;
+      }else h=(i+j)%per<hw;
+      if(h){R=47;G=93;Bc=168;}else{R=220;G=228;Bc=245;}
+    }
+    if(pl&&pl[p]<1e8){ // Schnittebene: vor dem Körper getönt, Austrittslinie kräftig
+      if(Math.abs(pl[p]-dep[p])<0.7){R=47;G=93;Bc=168;A=255;}
+      else if(pl[p]<dep[p]){const k=0.34;R=R*(1-k)+47*k;G=G*(1-k)+93*k;Bc=Bc*(1-k)+168*k;A=Math.max(A,150);}
+    }
+    D[4*p]=R;D[4*p+1]=G;D[4*p+2]=Bc;D[4*p+3]=A;
+  }
+  const h0=-(lw>>1);
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++) if(e[j*W+i]){
+    for(let b2=h0;b2<h0+lw;b2++)for(let a=h0;a<h0+lw;a++){
+      const x=i+a,y=j+b2;if(x<0||y<0||x>=W||y>=H)continue;
+      const q=4*(y*W+x);D[q]=INK[0];D[q+1]=INK[1];D[q+2]=INK[2];D[q+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  return ctx;
+}
+
+// ============================================================================
+// Schnittlinie -> Körper, Kameras
+// ============================================================================
+const baseScene=part=>part.ops.map(([s,q])=>({add:s==='+',q,cut:false}));
+function segs(L){const n=L.l.length,out=[];
+  for(let i=0;i<n;i++)out.push({a:i?L.k[i-1]:-BIG,b:i<n-1?L.k[i]:BIG,c:L.l[i]});return out;}
+function cutScene(part,L){
+  const sc=baseScene(part);
+  for(const s of segs(L)){
+    let q;
+    if(L.a==='x') q=L.d>0?B(s.a,s.b,-BIG,s.c,-BIG,BIG):B(s.a,s.b,s.c,BIG,-BIG,BIG);
+    else q=L.d>0?B(-BIG,s.c,s.a,s.b,-BIG,BIG):B(s.c,BIG,s.a,s.b,-BIG,BIG);
+    sc.push({add:false,q,cut:true});
+  }
+  return sc;
+}
+const SM=6; // Rand um das Schnittbild in mm
+function secCam(part,L,mm){
+  const [Wd,Td,Hd]=part.size;
+  if(L.a==='x') return L.d>0?{tl:[-SM,-400,Hd+SM],r:[1,0,0],u:[0,0,1],d:[0,1,0],mm}
+                            :{tl:[Wd+SM,400,Hd+SM],r:[-1,0,0],u:[0,0,1],d:[0,-1,0],mm};
+  return L.d>0?{tl:[-400,Td+SM,Hd+SM],r:[0,-1,0],u:[0,0,1],d:[1,0,0],mm}
+              :{tl:[400,-SM,Hd+SM],r:[0,1,0],u:[0,0,1],d:[-1,0,0],mm};
+}
+// Lage einer Koordinate längs der Schnittlinie im Schnittbild (mm ab linkem Rand)
+function secPos(part,L,v){
+  if(L.a==='x') return L.d>0?v+SM:part.size[0]+SM-v;
+  return L.d>0?part.size[1]+SM-v:v+SM;
+}
+function secBuf(part,L,mm){
+  const len=(L.a==='x'?part.size[0]:part.size[1])+2*SM,W=Math.round(len/mm),H=Math.round((part.size[2]+2*SM)/mm);
+  const b=render(cutScene(part,L),secCam(part,L,mm),W,H);
+  b.skip=new Set();
+  for(const k of L.k){const i=Math.round(secPos(part,L,k)/mm);b.skip.add(i-1);b.skip.add(i);}
+  return b;
+}
+function drawSection(cv,part,L,cssW){
+  const dpr=Math.min(2,window.devicePixelRatio||1),len=(L.a==='x'?part.size[0]:part.size[1])+2*SM;
+  const mm=len/(cssW*dpr),b=secBuf(part,L,mm),ctx=paint(cv,b,{mode:'line',skip:b.skip});
+  // Mittellinien der Bohrungen, durch deren Achse der Schnitt geht
+  ctx.strokeStyle='#1E2A38';ctx.lineWidth=Math.max(1,0.18/mm);
+  const u=1/mm;ctx.setLineDash([3.2*u,0.8*u,0.5*u,0.8*u]);
+  for(const ax of part.axes){
+    const along=L.a==='x'?ax.cx:ax.cy,across=L.a==='x'?ax.cy:ax.cx;
+    const s=segs(L).find(s=>along>=s.a&&along<=s.b);
+    if(!s||Math.abs(s.c-across)>0.3)continue;
+    const x=secPos(part,L,along)*u,y0=(part.size[2]+SM-ax.z1-3)*u,y1=(part.size[2]+SM-ax.z0+3)*u;
+    ctx.beginPath();ctx.moveTo(x,y0);ctx.lineTo(x,y1);ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+// Signatur zum Vergleichen zweier Schnitte
+function signature(part,L){
+  const b=secBuf(part,L,0.5),e=edges(b,b.skip),s=new Uint8Array(b.W*b.H);
+  for(let i=0;i<s.length;i++)s[i]=b.cls[i]|(e[i]<<2);
+  return {W:b.W,H:b.H,s};
+}
+function mismatch(A,Bs){
+  if(A.W!==Bs.W||A.H!==Bs.H)return 1;
+  let bad=0,tot=0;
+  for(let i=0;i<A.s.length;i++){if(A.s[i]||Bs.s[i])tot++;if(A.s[i]!==Bs.s[i])bad++;}
+  return tot?bad/tot:0;
+}
+const SAME=0.004;
+
+// 3D-Kamera
+function isoCam(part,az,el,W,H,mm){
+  const n=[Math.cos(el)*Math.cos(az),Math.cos(el)*Math.sin(az),Math.sin(el)],r=[-Math.sin(az),Math.cos(az),0];
+  const u=[n[1]*r[2]-n[2]*r[1],n[2]*r[0]-n[0]*r[2],n[0]*r[1]-n[1]*r[0]];
+  const c=part.size.map(v=>v/2),tl=[0,1,2].map(i=>c[i]+n[i]*500-r[i]*W*mm/2+u[i]*H*mm/2);
+  const l=[0,1,2].map(i=>0.45*n[i]+0.75*u[i]-0.35*r[i]),ll=Math.hypot(...l);
+  return {tl,r,u,d:n.map(v=>-v),mm,light:l.map(v=>v/ll)};
+}
+function planeStrips(part,L){
+  const [Wd,Td,Hd]=part.size,m=10,out=[],S=segs(L),len=L.a==='x'?Wd:Td;
+  S.forEach((s,i)=>{
+    out.push({k:L.a==='x'?1:0,c:s.c,a:Math.max(s.a,-m),b:Math.min(s.b,len+m),z0:-m,z1:Hd+m});
+    if(i<S.length-1){const c2=S[i+1].c;out.push({k:L.a==='x'?0:1,c:s.b,a:Math.min(s.c,c2),b:Math.max(s.c,c2),z0:-m,z1:Hd+m});}
+  });
+  return out;
+}
+
+// ============================================================================
+// Zustand und Oberfläche
+// ============================================================================
+const $=id=>document.getElementById(id);
+const st={mode:'frei',part:PARTS[0],L:null,view:'cut',az:0,el:0.6155,target:null,done:false,ok:0,all:0,last:null,tipped:false};
+const TM=15; // Rand um die Draufsicht in mm
+let topImg=null,topMm=1;
+
+function defaultLine(part,axis){return {a:axis||'x',d:1,l:[(axis==='y'?part.size[0]:part.size[1])/2],k:[]};}
+function viewFor(L){st.az=(L.a==='x'?(L.d>0?225:135):(L.d>0?225:315))*Math.PI/180;st.el=0.6155;}
+
+function buildTop(){
+  const part=st.part,cv=$('cTop'),css=cv.clientWidth||460,dpr=Math.min(2,window.devicePixelRatio||1);
+  const wmm=part.size[0]+2*TM,hmm=part.size[1]+2*TM;
+  topMm=wmm/(css*dpr);
+  const W=Math.round(wmm/topMm),H=Math.round(hmm/topMm);
+  const b=render(baseScene(part),{tl:[-TM,part.size[1]+TM,500],r:[1,0,0],u:[0,1,0],d:[0,0,-1],mm:topMm},W,H);
+  topImg=document.createElement('canvas');
+  const ctx=paint(topImg,b,{mode:'line'});
+  // Mittellinien
+  const u=1/topMm;ctx.strokeStyle='#1E2A38';ctx.lineWidth=Math.max(1,0.18*u);
+  ctx.setLineDash([3.2*u,0.8*u,0.5*u,0.8*u]);
+  for(const a of part.axes){
+    const x=(a.cx+TM)*u,y=(part.size[1]+TM-a.cy)*u,e=(a.r+2.5)*u;
+    ctx.beginPath();ctx.moveTo(x-e,y);ctx.lineTo(x+e,y);ctx.moveTo(x,y-e);ctx.lineTo(x,y+e);ctx.stroke();
+  }
+  cv.width=W;cv.height=H;
+}
+const tx=x=>(x+TM)/topMm, ty=y=>(st.part.size[1]+TM-y)/topMm;
+// Punkte der Schnittlinie in Weltkoordinaten (x,y)
+function linePts(part,L){
+  const len=L.a==='x'?part.size[0]:part.size[1],pts=[],S=segs(L),P=(m,c)=>L.a==='x'?[m,c]:[c,m];
+  S.forEach((s,i)=>{pts.push(P(i?s.a:-8,s.c));pts.push(P(i<S.length-1?s.b:len+8,s.c));});
+  return pts;
+}
+function drawTop(){
+  const cv=$('cTop'),ctx=cv.getContext('2d'),L=st.L,part=st.part,u=1/topMm;
+  ctx.clearRect(0,0,cv.width,cv.height);ctx.drawImage(topImg,0,0);
+  if(!L)return;
+  const pts=linePts(part,L).map(([x,y])=>[tx(x),ty(y)]),col='#2F5DA8';
+  ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineCap='butt';
+  ctx.lineWidth=Math.max(1,0.22*u);ctx.setLineDash([3.2*u,0.8*u,0.5*u,0.8*u]);
+  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();
+  ctx.setLineDash([]);ctx.lineWidth=Math.max(2,0.7*u);
+  const toward=(a,b,l)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1])||1,t=Math.min(1,l/d);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];};
+  const n=pts.length;
+  // breite Enden und Knicke
+  const thick=(a,b)=>{ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();};
+  thick(pts[0],toward(pts[0],pts[1],5*u));thick(pts[n-1],toward(pts[n-1],pts[n-2],5*u));
+  for(let i=1;i<n-1;i++){const a=toward(pts[i],pts[i-1],2.5*u),b=toward(pts[i],pts[i+1],2.5*u);
+    ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(pts[i][0],pts[i][1]);ctx.lineTo(b[0],b[1]);ctx.stroke();}
+  // Pfeile (Blickrichtung) und Buchstaben
+  const dv=L.a==='x'?[0,-L.d]:[L.d,0]; // Bildschirm: y nach unten
+  for(const e of [pts[0],pts[n-1]]){
+    const a=[e[0]-dv[0]*8*u,e[1]-dv[1]*8*u];
+    ctx.lineWidth=Math.max(1.5,0.45*u);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(e[0]-dv[0]*2*u,e[1]-dv[1]*2*u);ctx.stroke();
+    const q=[-dv[1],dv[0]],h=3.2*u,w=1.1*u;
+    ctx.beginPath();ctx.moveTo(e[0],e[1]);ctx.lineTo(e[0]-dv[0]*h+q[0]*w,e[1]-dv[1]*h+q[1]*w);
+    ctx.lineTo(e[0]-dv[0]*h-q[0]*w,e[1]-dv[1]*h-q[1]*w);ctx.closePath();ctx.fill();
+    const out=L.a==='x'?[e===pts[0]?-1:1,0]:[0,e===pts[0]?1:-1];
+    ctx.font=`600 ${Math.round(4.6*u)}px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('A',a[0]+dv[0]*3*u+out[0]*3.6*u,a[1]+dv[1]*3*u+out[1]*3.6*u);
+  }
+  if(st.mode==='zuordnen')return;
+  // Griffe: rund = Linienstück verschieben, eckig = Knick verschieben
+  ctx.lineWidth=Math.max(1.5,0.3*u);
+  for(let i=0;i<n;i+=2){
+    const a=pts[i],b=pts[i+1],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+    ctx.beginPath();ctx.arc(mx,my,1.7*u,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.stroke();
+  }
+  for(let i=1;i<n-1;i+=2){
+    const a=pts[i],b=pts[i+1],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,s=1.5*u;
+    ctx.fillStyle=col;ctx.fillRect(mx-s,my-s,2*s,2*s);
+  }
+}
+
+let raf=0,lowRes=false;
+function refresh(low){
+  lowRes=!!low;
+  if(raf)return;
+  raf=requestAnimationFrame(()=>{raf=0;drawTop();drawResult();});
+}
+function drawResult(){
+  const part=st.part,L=st.L;
+  if(st.mode!=='zuordnen'||st.done){
+    if(st.mode!=='zuordnen') drawSection($('cSec'),part,L,$('cSec').clientWidth||460);
+    draw3d();
+  }
+}
+function draw3d(){
+  const part=st.part,L=st.L,cv=$('c3d'),css=cv.clientWidth||460,dpr=Math.min(2,window.devicePixelRatio||1);
+  const R=Math.hypot(...part.size)/2+5,scale=lowRes?0.5:1;
+  const W=Math.round(css*dpr*scale),H=Math.round(W*0.64),mm=2*R/W;
+  const cam=isoCam(part,st.az,st.el,W,H,mm);
+  const b=st.view==='cut'?render(cutScene(part,L),cam,W,H)
+         :render(baseScene(part),cam,W,H,st.view==='plane'?planeStrips(part,L):null);
+  paint(cv,b,{mode:'shade'});
+}
+
+// --- Schnittlinie ziehen -----------------------------------------------------
+function snap(v,list,lo,hi){
+  let r=Math.round(v*2)/2;
+  for(const m of list) if(Math.abs(v-m)<1.4){r=m;break;}
+  return Math.min(hi,Math.max(lo,r));
+}
+let drag=null;
+function topPos(ev){
+  const cv=$('cTop'),r=cv.getBoundingClientRect(),k=cv.width/r.width;
+  const px=(ev.clientX-r.left)*k,py=(ev.clientY-r.top)*k;
+  return {x:px*topMm-TM,y:st.part.size[1]+TM-py*topMm,tol:9*k*topMm};
+}
+$('cTop').addEventListener('pointerdown',ev=>{
+  if(st.mode==='zuordnen'||(st.mode==='finden'&&st.done))return;
+  const p=topPos(ev),L=st.L,along=L.a==='x'?p.x:p.y,across=L.a==='x'?p.y:p.x,S=segs(L);
+  let hit=null;
+  L.k.forEach((k,i)=>{const lo=Math.min(L.l[i],L.l[i+1])-p.tol,hi=Math.max(L.l[i],L.l[i+1])+p.tol;
+    if(Math.abs(along-k)<p.tol&&across>=lo&&across<=hi)hit={kind:'k',i};});
+  if(!hit){let best=p.tol*1.6;
+    S.forEach((s,i)=>{if(along>=s.a&&along<=s.b&&Math.abs(across-s.c)<best){best=Math.abs(across-s.c);hit={kind:'l',i};}});}
+  if(!hit)return;
+  drag=hit;$('cTop').setPointerCapture(ev.pointerId);ev.preventDefault();
+});
+$('cTop').addEventListener('pointermove',ev=>{
+  if(!drag)return;
+  const p=topPos(ev),L=st.L,part=st.part,along=L.a==='x'?p.x:p.y,across=L.a==='x'?p.y:p.x;
+  if(drag.kind==='l'){
+    L.l[drag.i]=snap(across,L.a==='x'?part.snapY:part.snapX,0,L.a==='x'?part.size[1]:part.size[0]);
+  }else{
+    const len=L.a==='x'?part.size[0]:part.size[1],lo=(drag.i?L.k[drag.i-1]:0)+2,hi=(drag.i<L.k.length-1?L.k[drag.i+1]:len)-2;
+    L.k[drag.i]=snap(along,[],lo,hi);
+  }
+  clearFb();refresh(true);
+});
+const endDrag=()=>{if(drag){drag=null;refresh(false);}};
+$('cTop').addEventListener('pointerup',endDrag);$('cTop').addEventListener('pointercancel',endDrag);
+
+// 3D drehen
+let rot=null;
+$('c3d').addEventListener('pointerdown',ev=>{rot={x:ev.clientX,y:ev.clientY};$('c3d').setPointerCapture(ev.pointerId);});
+$('c3d').addEventListener('pointermove',ev=>{
+  if(!rot)return;
+  st.az-=(ev.clientX-rot.x)*0.01;st.el=Math.min(1.45,Math.max(0.08,st.el+(ev.clientY-rot.y)*0.008));
+  rot={x:ev.clientX,y:ev.clientY};lowRes=true;if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw3d();});
+});
+const endRot=()=>{if(rot){rot=null;lowRes=false;draw3d();}};
+$('c3d').addEventListener('pointerup',endRot);$('c3d').addEventListener('pointercancel',endRot);
+
+// --- Knöpfe ------------------------------------------------------------------
+$('bAxis').onclick=()=>{st.L=defaultLine(st.part,st.L.a==='x'?'y':'x');viewFor(st.L);clearFb();refresh();};
+$('bFlip').onclick=()=>{st.L.d=-st.L.d;viewFor(st.L);clearFb();refresh();};
+$('bAdd').onclick=()=>{
+  const L=st.L,len=L.a==='x'?st.part.size[0]:st.part.size[1];
+  if(L.k.length>=3)return;
+  // längstes Stück halbieren; das neue Stück etwas versetzen, damit man die Stufe sieht
+  const b=[0,...L.k,len];let bi=0;
+  for(let i=1;i<b.length-1;i++)if(b[i+1]-b[i]>b[bi+1]-b[bi])bi=i;
+  const max=L.a==='x'?st.part.size[1]:st.part.size[0],c=L.l[bi];
+  L.k.splice(bi,0,Math.round((b[bi]+b[bi+1])/2));
+  L.l.splice(bi+1,0,c+8<=max?c+8:c-8);
+  clearFb();refresh();
+};
+$('bDel').onclick=()=>{const L=st.L;if(!L.k.length)return;L.k.pop();L.l.pop();clearFb();refresh();};
+for(const [id,v] of [['bCut','cut'],['bPlane','plane'],['bWhole','whole']])
+  $(id).onclick=()=>{st.view=v;['bCut','bPlane','bWhole'].forEach(b=>$(b).classList.toggle('on',b===id));lowRes=false;draw3d();};
+
+function setFb(cls,html){const f=$('fb');f.className='feedback '+cls;f.innerHTML=html;}
+function clearFb(){if(st.mode==='finden'&&!st.done)setFb('','');}
+function score(ok){st.all++;if(ok)st.ok++;$('sOk').textContent=st.ok;$('sAll').textContent=st.all;}
+const rnd=n=>Math.floor(Math.random()*n);
+function pickTask(){
+  let p,t,key;
+  do{p=rnd(PARTS.length);t=rnd(PARTS[p].tasks.length);key=p+':'+t;}while(key===st.last);
+  st.last=key;st.part=PARTS[p];
+  const T=PARTS[p].tasks[t];
+  return {a:T.a,d:T.d,l:T.l.slice(),k:T.k.slice()};
+}
+
+// --- Übung 1: Schnitt zuordnen -----------------------------------------------
+function newZuordnen(){
+  const L=pickTask(),part=st.part;
+  st.L=L;st.done=false;viewFor(L);
+  const good=signature(part,L),pool=[],add=c=>{
+    const s=signature(part,c);
+    if(mismatch(s,good)<SAME||pool.some(q=>mismatch(q.s,s)<SAME))return;
+    pool.push({L:c,s});
+  };
+  add({...L,d:-L.d});
+  for(const m of (L.a==='x'?part.snapY:part.snapX))for(const d of [L.d,-L.d])add({a:L.a,d,l:[m],k:[]});
+  if(L.k.length)add({...L,l:L.l.slice().reverse()});
+  for(const T of part.tasks)if(T.a===L.a)for(const d of [L.d,-L.d])add({a:T.a,d,l:T.l.slice(),k:T.k.slice()});
+  // zuerst die Kandidaten, die dem richtigen am ähnlichsten sind, leicht gemischt
+  pool.sort(()=>Math.random()-.5);
+  const cands=[{L,ok:true},...pool.slice(0,3).map(q=>({L:q.L,ok:false}))].sort(()=>Math.random()-.5);
+  const box=$('cands');box.innerHTML='';
+  cands.forEach((c,i)=>{
+    const d=document.createElement('div');d.className='cand';d.innerHTML=`<b>${i+1}</b>`;
+    const cv=document.createElement('canvas');d.appendChild(cv);box.appendChild(d);
+    c.cv=cv;
+    d.onclick=()=>{
+      if(st.done)return;st.done=true;score(c.ok);
+      [...box.children].forEach((el,j)=>{el.classList.add('done');if(cands[j].ok)el.classList.add('ok');});
+      if(!c.ok)d.classList.add('bad');
+      setFb(c.ok?'ok':'bad',c.ok?'<b>Richtig.</b> Im 3D-Bild sehen Sie das aufgeschnittene Werkstück.'
+        :'<b>Nicht ganz.</b> Richtig ist der grün markierte Schnitt. Prüfen Sie: Welche Bohrungen trifft die Schnittlinie – und wohin zeigen die Pfeile (links und rechts im Schnitt)?');
+      $('sh3d').classList.remove('off');$('actZu').classList.remove('off');draw3d();
+    };
+  });
+  setFb('','');$('sh3d').classList.add('off');$('actZu').classList.add('off');
+  cands.forEach(c=>drawSection(c.cv,part,c.L,c.cv.clientWidth||220));
+  buildTop();refresh();
+}
+$('bNext1').onclick=newZuordnen;
+
+// --- Übung 2: Schnittverlauf finden ------------------------------------------
+function newFinden(){
+  const T=pickTask(),part=st.part;
+  st.target=T;st.done=false;st.tipped=false;
+  st.L=defaultLine(part,'x');
+  if(T.a==='x'&&!T.k.length&&Math.abs(T.l[0]-st.L.l[0])<0.1)st.L.l[0]=Math.max(3,T.l[0]-9);
+  viewFor(st.L);setFb('','');buildTop();
+  drawSection($('cTarget'),part,T,$('cTarget').clientWidth||460);
+  refresh();
+}
+$('bNext2').onclick=newFinden;
+$('bTip').onclick=()=>{
+  const T=st.target;st.tipped=true;
+  setFb('',`<b>Tipp:</b> Die Schnittlinie verläuft ${T.a==='x'?'waagrecht':'senkrecht'} und hat ${T.k.length===0?'keine Stufe':T.k.length===1?'eine Stufe':T.k.length+' Stufen'}.`);
+};
+$('bCheck').onclick=()=>{
+  if(st.done)return;
+  const part=st.part,T=st.target,L=st.L,goal=signature(part,T),m=mismatch(signature(part,L),goal);
+  if(m<SAME){st.done=true;score(true);
+    setFb('ok','<b>Richtig.</b> Ihr Schnitt stimmt mit dem Ziel überein.'+(st.tipped?'':' Ohne Tipp gelöst.')+' Weiter mit «Neue Aufgabe».');drawTop();return;}
+  let msg;
+  if(L.a!==T.a) msg='Die Breite des Schnitts passt nicht: Liegt die Schnittlinie waagrecht oder senkrecht?';
+  else if(mismatch(signature(part,{...L,d:-L.d}),goal)<SAME) msg='Fast: Ihr Schnitt ist spiegelverkehrt. Kehren Sie die Blickrichtung um.';
+  else if(m<0.12) msg='Fast. Legen Sie die Linie genau durch die Mitte der Bohrungen (sie rastet dort ein) und vergleichen Sie jede Kante.';
+  else msg='Vergleichen Sie Ziel und Ihren Schnitt: Welche Bohrungen, Senkungen oder Taschen sind im Ziel geschnitten? Braucht es eine Stufe?';
+  setFb('bad','<b>Noch nicht.</b> '+msg);
+};
+
+// --- Modus -------------------------------------------------------------------
+const TASKS={
+  frei:'<b>Frei schneiden.</b> Ziehen Sie die Schnittlinie in der Draufsicht und beobachten Sie, wie sich der Schnitt A–A verändert. Probieren Sie auch Stufen und die umgekehrte Blickrichtung.',
+  zuordnen:'<b>Übung 1.</b> In der Draufsicht ist der Schnittverlauf A–A eingetragen. Welches der Bilder zeigt den Schnitt A–A? Klicken Sie es an.',
+  finden:'<b>Übung 2.</b> Rechts oben sehen Sie den gesuchten Schnitt A–A. Legen Sie die Schnittlinie in der Draufsicht so, dass genau dieser Schnitt entsteht, und klicken Sie «Prüfen».'};
+function setMode(m){
+  st.mode=m;st.done=false;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.mode===m));
+  $('task').innerHTML=TASKS[m];
+  const show=(id,on)=>$(id).classList.toggle('off',!on);
+  show('partLabel',m==='frei');show('stats',m!=='frei');
+  show('lineTools',m!=='zuordnen');show('topHint',m!=='zuordnen');show('actFinden',m==='finden');
+  show('shTarget',m==='finden');show('boxCands',m==='zuordnen');show('shSec',m!=='zuordnen');
+  show('sh3d',m!=='zuordnen');show('actZu',false);
+  $('secTitle').textContent=m==='finden'?'Ihr Schnitt A–A':'Schnitt A–A';
+  $('cTop').classList.toggle('live',m!=='zuordnen');
+  setFb('','');
+  if(m==='frei'){st.part=PARTS[+$('partSel').value];st.L=defaultLine(st.part);viewFor(st.L);buildTop();refresh();}
+  else if(m==='zuordnen')newZuordnen();
+  else newFinden();
+}
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setMode(t.dataset.mode));
+PARTS.forEach((p,i)=>$('partSel').add(new Option(p.name,i)));
+$('partSel').onchange=()=>setMode('frei');
+let rs=0;
+window.addEventListener('resize',()=>{clearTimeout(rs);rs=setTimeout(()=>{buildTop();
+  if(st.mode==='finden')drawSection($('cTarget'),st.part,st.target,$('cTarget').clientWidth||460);refresh();},150);});
+// Startmodus über die Adresse: schnitt-trainer.html#zuordnen oder #finden
+setMode(TASKS[location.hash.slice(1)]?location.hash.slice(1):'frei');
+</script>
+</body>
+</html>

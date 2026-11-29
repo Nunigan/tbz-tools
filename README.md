@@ -23,6 +23,12 @@ dort hierher kopiert.
   als Lösung zum Aufdecken. Modelle und Ansichten stammen aus
   CadQuery-Modellen im Unterrichts-Repo (`musterloesung-werkstuecke.py
   --web`). Direkt-Links: `?teil=2`, `?loesung`.
+- `schnitt-trainer.html` – TZ Kap. 2.6 Schnitte: Schnittlinie in der
+  Draufsicht selbst ziehen (gerade oder mit Stufen, Blickrichtung
+  umkehrbar) und sofort den Schnitt A–A und das aufgeschnittene
+  Werkstück in 3D sehen. Fünf eigene Werkstücke; Übung 1 «Schnitt
+  zuordnen», Übung 2 «Schnittverlauf finden». Direkt-Links:
+  `#zuordnen`, `#finden`.
 - `konstante-beschleunigung-animation.html` – Physik Kap. 2, Bewegung
   mit konstanter Beschleunigung: Fahrzeug, Zerlegung
   x = x₀ + v₀·t + ½·a·t² und die drei Diagramme x–t, v–t, a–t.
