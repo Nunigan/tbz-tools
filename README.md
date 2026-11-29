@@ -24,11 +24,18 @@ dort hierher kopiert.
   CadQuery-Modellen im Unterrichts-Repo (`musterloesung-werkstuecke.py
   --web`). Direkt-Links: `?teil=2`, `?loesung`.
 - `schnitt-trainer.html` – TZ Kap. 2.6 Schnitte: Schnittlinie in der
-  Draufsicht selbst ziehen (gerade oder mit Stufen, Blickrichtung
+  Ansicht selbst ziehen (gerade oder mit Stufen, Blickrichtung
   umkehrbar) und sofort den Schnitt A–A und das aufgeschnittene
   Werkstück in 3D sehen. Fünf eigene Werkstücke; Übung 1 «Schnitt
-  zuordnen», Übung 2 «Schnittverlauf finden». Direkt-Links:
-  `#zuordnen`, `#finden`.
+  zuordnen», Übung 2 «Schnittverlauf finden». Reiter «Skript 2.6.3»:
+  die vier Teile der Skript-Übungen a) bis d) (S. 34–36) mit den
+  Lösungen zum Aufdecken, angeordnet wie auf dem Blatt (Schnitte in
+  Projektionslage, verdeckte Kanten, Halbschnitt); auch auf diesen
+  Teilen kann man selber schneiden. Die Teile sind Deutungen der
+  Skriptbilder wie in der Musterlösung des Unterrichts-Repos
+  (`musterloesung-schnitte.py`), die Schnittflächen sind gegen jenes
+  CadQuery-Modell geprüft. Direkt-Links: `#zuordnen`, `#finden`,
+  `#skript`, `#skript-b`.
 - `konstante-beschleunigung-animation.html` – Physik Kap. 2, Bewegung
   mit konstanter Beschleunigung: Fahrzeug, Zerlegung
   x = x₀ + v₀·t + ½·a·t² und die drei Diagramme x–t, v–t, a–t.
