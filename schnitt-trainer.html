@@ -10,9 +10,12 @@
 
   - Frei schneiden: Schnittlinie in der Ansicht selbst ziehen (gerade oder
     mit Stufen) und sofort den Schnitt A–A und das aufgeschnittene Werkstück
-    in 3D sehen.
+    in 3D sehen. Das 3D-Bild lässt sich rundum drehen, auch auf die
+    Unterseite.
   - Übung 1 «Schnitt zuordnen», Übung 2 «Schnittverlauf finden» mit fünf
-    selbst erfundenen Werkstücken.
+    selbst erfundenen Werkstücken. In Übung 1 steht neben der Draufsicht das
+    ganze Werkstück in 3D: die Draufsicht allein legt Höhen, Stufen und die
+    Tiefe der Bohrungen (durchgehend oder Grundbohrung) nicht fest.
   - Skript 2.6.3: die vier Teile der Skript-Übungen a) bis d) (S. 34–36) mit
     den Lösungen zum Aufdecken, angeordnet wie auf dem Blatt (Schnitte in
     Projektionslage um die Ansicht). Auf diesen Teilen kann man auch selber
@@ -146,7 +149,7 @@
       <li><b>Pfeile</b> zeigen die Blickrichtung. Der Teil <i>vor</i> der Linie wird weggedacht; gezeichnet wird, was man in Pfeilrichtung sieht.</li>
       <li><b>Schraffiert</b> ist, wo der Schnitt durch Material geht. Am Knick gibt es im Schnitt keine Kante.</li>
       <li><b>Gestrichelt</b> sind verdeckte Kanten, zum Beispiel eine Bohrung von der Rückseite.</li>
-      <li><b>3D-Bild</b> mit der Maus oder dem Finger drehen.</li>
+      <li><b>3D-Bild</b> mit der Maus oder dem Finger drehen – auch nach unten, bis man die Unterseite sieht (oder Knopf «von unten»).</li>
     </ul>
   </details>
 
@@ -187,7 +190,7 @@
       </div>
     </section>
 
-    <section>
+    <section id="gridRight">
       <div class="sheet" id="shTarget">
         <div class="title">Ziel: so soll der Schnitt A–A aussehen</div>
         <div class="inner"><canvas id="cTarget"></canvas></div>
@@ -205,13 +208,15 @@
         <div class="inner"><canvas id="cSec"></canvas></div>
       </div>
       <div class="sheet" id="sh3d">
-        <div class="title">3D</div>
+        <div class="title" id="t3d">3D</div>
         <div class="inner"><canvas id="c3d"></canvas>
           <div class="tools">
             <button type="button" class="tool on" id="bCut">aufgeschnitten</button>
             <button type="button" class="tool" id="bPlane">mit Schnittebene</button>
             <button type="button" class="tool" id="bWhole">ganz</button>
+            <button type="button" class="tool" id="bUnder" style="margin-left:auto">von unten</button>
           </div>
+          <p class="hint off" id="hint3d">Das ganze Werkstück zum Drehen, auch auf die Unterseite: So sehen Sie, wie hoch die Stufen sind und welche Bohrungen durchgehen. Am Anfang schauen Sie von vorne links; die Vorderseite liegt in der Draufsicht unten.</p>
         </div>
       </div>
     </section>
@@ -830,7 +835,9 @@ const st={mode:'frei',part:PARTS[0],L:null,view:'cut',half:false,az:0,el:0.6155,
 let topImg=null,topMm=1;
 
 function defaultLine(part,axis){return {a:axis||'x',d:1,l:[(axis==='y'?part.size[0]:part.size[1])/2],k:[]};}
-function viewFor(L){st.az=(L.a==='x'?(L.d>0?225:135):(L.d>0?225:315))*Math.PI/180;st.el=0.6155;}
+const EL0=0.6155;  // Höhenwinkel der Isometrie
+// Blick auf die Schnittfläche; keep: wer gerade von unten schaut, bleibt unten
+function viewFor(L,keep){st.az=(L.a==='x'?(L.d>0?225:135):(L.d>0?225:315))*Math.PI/180;st.el=keep&&st.el<0?-EL0:EL0;}
 
 function buildTop(){
   const part=st.part,cv=$('cTop'),css=cv.clientWidth||460;
@@ -866,10 +873,8 @@ function refresh(low){
 }
 function drawResult(){
   const part=st.part,L=st.L;
-  if(st.mode!=='zuordnen'||st.done){
-    if(st.mode!=='zuordnen') drawSection($('cSec'),part,L,$('cSec').clientWidth||460);
-    draw3d();
-  }
+  if(st.mode!=='zuordnen') drawSection($('cSec'),part,L,$('cSec').clientWidth||460);
+  draw3d();
 }
 function draw3d(){
   const part=st.part,L=st.L,cv=$('c3d'),css=cv.clientWidth||460;
@@ -882,6 +887,7 @@ function draw3d(){
          :st.view==='cut'&&L?render(cutScene(part,L),cam,W,H)
          :render(baseScene(part),cam,W,H,st.view==='plane'&&L?planeStrips(part,L):null);
   paint(cv,b,{mode:'shade'});
+  $('bUnder').textContent=st.el<0?'von oben':'von unten';
 }
 
 // --- Schnittlinie ziehen -----------------------------------------------------
@@ -926,15 +932,15 @@ let rot=null;
 $('c3d').addEventListener('pointerdown',ev=>{rot={x:ev.clientX,y:ev.clientY};$('c3d').setPointerCapture(ev.pointerId);});
 $('c3d').addEventListener('pointermove',ev=>{
   if(!rot)return;
-  st.az-=(ev.clientX-rot.x)*0.01;st.el=Math.min(1.45,Math.max(0.08,st.el+(ev.clientY-rot.y)*0.008));
+  st.az-=(ev.clientX-rot.x)*0.01;st.el=Math.min(1.45,Math.max(-1.45,st.el+(ev.clientY-rot.y)*0.008));
   rot={x:ev.clientX,y:ev.clientY};lowRes=true;if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw3d();});
 });
 const endRot=()=>{if(rot){rot=null;lowRes=false;draw3d();}};
 $('c3d').addEventListener('pointerup',endRot);$('c3d').addEventListener('pointercancel',endRot);
 
 // --- Knöpfe ------------------------------------------------------------------
-$('bAxis').onclick=()=>{st.L=defaultLine(st.part,st.L.a==='x'?'y':'x');viewFor(st.L);clearFb();refresh();};
-$('bFlip').onclick=()=>{st.L.d=-st.L.d;viewFor(st.L);clearFb();refresh();};
+$('bAxis').onclick=()=>{st.L=defaultLine(st.part,st.L.a==='x'?'y':'x');viewFor(st.L,true);clearFb();refresh();};
+$('bFlip').onclick=()=>{st.L.d=-st.L.d;viewFor(st.L,true);clearFb();refresh();};
 $('bAdd').onclick=()=>{
   const L=st.L,len=L.a==='x'?st.part.size[0]:st.part.size[1];
   if(L.k.length>=3)return;
@@ -950,6 +956,13 @@ $('bDel').onclick=()=>{const L=st.L;if(!L.k.length)return;L.k.pop();L.l.pop();cl
 function setView(v){st.view=v;for(const [id,w] of [['bCut','cut'],['bPlane','plane'],['bWhole','whole']])$(id).classList.toggle('on',w===v);}
 for(const [id,v] of [['bCut','cut'],['bPlane','plane'],['bWhole','whole']])
   $(id).onclick=()=>{setView(v);st.half=st.half&&v==='cut';lowRes=false;draw3d();};
+$('bUnder').onclick=()=>{st.el=-st.el;lowRes=false;draw3d();};
+// Übung 1 vor der Antwort (pre): nur das ganze Werkstück, ohne die Knöpfe zum Aufschneiden
+function whole3d(pre){
+  for(const id of ['bCut','bPlane','bWhole'])$(id).classList.toggle('off',pre);
+  $('hint3d').classList.toggle('off',!pre);
+  $('t3d').textContent=pre?'3D: das ganze Werkstück':'3D';
+}
 
 function setFb(cls,html){const f=$('fb');f.className='feedback '+cls;f.innerHTML=html;}
 function clearFb(){if(st.mode==='finden'&&!st.done)setFb('','');}
@@ -966,7 +979,9 @@ function pickTask(){
 // --- Übung 1: Schnitt zuordnen -----------------------------------------------
 function newZuordnen(){
   const L=pickTask(),part=st.part;
-  st.L=L;st.done=false;st.tips=0;st.pick=-1;viewFor(L);
+  st.L=L;st.done=false;st.tips=0;st.pick=-1;
+  // das ganze Werkstück von vorne links (nicht von hinter den Pfeilen: die Blickrichtung ist Teil der Aufgabe)
+  st.az=225*Math.PI/180;st.el=EL0;setView('whole');whole3d(true);
   const cands=st.cands=candidates(part,L);
   const box=$('cands');box.innerHTML='';
   cands.forEach((c,i)=>{
@@ -977,12 +992,13 @@ function newZuordnen(){
       if(st.done)return;st.done=true;st.pick=i;score(c.ok);
       [...box.children].forEach((el,j)=>{el.classList.add('done');if(cands[j].ok)el.classList.add('ok');});
       if(!c.ok)d.classList.add('bad');
-      $('sh3d').classList.remove('off');$('actZu').classList.remove('off');$('bTip1').classList.add('off');draw3d();
+      $('actZu').classList.remove('off');$('bTip1').classList.add('off');
+      setView('cut');whole3d(false);viewFor(L);lowRes=false;draw3d();
       setFb(c.ok?'ok':'bad',c.ok?`<b>Richtig.</b> Der Schnitt trifft: ${hitsText(part,L)}. Im 3D-Bild sehen Sie das aufgeschnittene Werkstück.`
         :`<b>Nicht ganz.</b> ${c.why} Richtig ist Bild ${cands.findIndex(q=>q.ok)+1}.`);
     };
   });
-  setFb('','');$('sh3d').classList.add('off');$('actZu').classList.add('off');$('bTip1').classList.remove('off');
+  setFb('','');$('actZu').classList.add('off');$('bTip1').classList.remove('off');
   cands.forEach(c=>drawSection(c.cv,part,c.L,c.cv.clientWidth||220));
   buildTop();refresh();
 }
@@ -1003,7 +1019,7 @@ $('bNext2').onclick=newFinden;
 function tip(){
   const part=st.part,n=++st.tips;let t;
   if(st.mode==='zuordnen') t=n===1
-    ?'Schauen Sie zuerst, was die Schnittlinie trifft: Welche Bohrungen liegen auf der Linie, welche daneben?'
+    ?'Schauen Sie zuerst, was die Schnittlinie trifft: Welche Bohrungen liegen auf der Linie, welche daneben? Drehen Sie dann das 3D-Bild, auch auf die Unterseite: Welche Bohrungen gehen durch, wo ist das Werkstück höher?'
     :'Jetzt die Pfeile: Sie zeigen die Blickrichtung. Stellen Sie sich hinter die Pfeile – was dann links liegt, ist auch im Schnitt links.';
   else{
     const T=st.target;st.tipped=true;
@@ -1086,7 +1102,7 @@ function skRender(){
   const cur=ex.cuts.find(c=>c.n===sk.cur&&sk.shown.has(c.n));
   st.half=half;st.L=cur?copyLine(cur.L):null;
   if(cur){viewFor(st.L);if(st.view==='whole')setView('cut');}
-  else{st.az=225*Math.PI/180;st.el=0.6155;}
+  else{st.az=225*Math.PI/180;st.el=EL0;}
   lowRes=false;draw3d();
 }
 function skToggle(n){
@@ -1102,11 +1118,11 @@ SKRIPT.forEach((ex,i)=>{
 // --- Modus -------------------------------------------------------------------
 const TASKS={
   frei:'<b>Frei schneiden.</b> Ziehen Sie die Schnittlinie in der Ansicht und beobachten Sie, wie sich der Schnitt A–A verändert. Probieren Sie auch Stufen und die umgekehrte Blickrichtung.',
-  zuordnen:'<b>Übung 1.</b> In der Draufsicht ist der Schnittverlauf A–A eingetragen. Welches der Bilder zeigt den Schnitt A–A? Klicken Sie es an.',
+  zuordnen:'<b>Übung 1.</b> In der Draufsicht ist der Schnittverlauf A–A eingetragen. Welches der Bilder zeigt den Schnitt A–A? Klicken Sie es an. Höhen und Bohrungstiefen sehen Sie am 3D-Bild des ganzen Werkstücks (drehbar, auch von unten).',
   finden:'<b>Übung 2.</b> Rechts oben sehen Sie den gesuchten Schnitt A–A. Legen Sie die Schnittlinie in der Draufsicht so, dass genau dieser Schnitt entsteht, und klicken Sie «Prüfen».',
   skript:''};
 function setMode(m){
-  st.mode=m;st.done=false;st.half=false;
+  st.mode=m;st.done=false;st.half=false;st.el=EL0;setView('cut');whole3d(false);
   document.querySelectorAll('#stApp .tab').forEach(t=>t.classList.toggle('on',t.dataset.mode===m));
   $('task').innerHTML=TASKS[m];
   const show=(id,on)=>$(id).classList.toggle('off',!on),sk0=m==='skript';
@@ -1114,7 +1130,8 @@ function setMode(m){
   show('boxSkript',sk0);show('gridLeft',!sk0);
   show('lineTools',m!=='zuordnen');show('topHint',m!=='zuordnen');show('actFinden',m==='finden');
   show('shTarget',m==='finden');show('boxCands',m==='zuordnen');show('shSec',m==='frei'||m==='finden');
-  show('sh3d',m!=='zuordnen');show('actZu',false);
+  show('actZu',false);
+  (m==='zuordnen'?$('gridLeft'):$('gridRight')).appendChild($('sh3d'));  // Übung 1: 3D unter der Draufsicht
   $('secTitle').textContent=m==='finden'?'Ihr Schnitt A–A':'Schnitt A–A';
   $('cTop').classList.toggle('live',m!=='zuordnen');
   setFb('','');

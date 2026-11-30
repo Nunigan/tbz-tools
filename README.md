@@ -26,8 +26,10 @@ dort hierher kopiert.
 - `schnitt-trainer.html` – TZ Kap. 2.6 Schnitte: Schnittlinie in der
   Ansicht selbst ziehen (gerade oder mit Stufen, Blickrichtung
   umkehrbar) und sofort den Schnitt A–A und das aufgeschnittene
-  Werkstück in 3D sehen. Fünf eigene Werkstücke; Übung 1 «Schnitt
-  zuordnen», Übung 2 «Schnittverlauf finden». Reiter «Skript 2.6.3»:
+  Werkstück in 3D sehen (rundum drehbar, auch auf die Unterseite). Fünf
+  eigene Werkstücke; Übung 1 «Schnitt zuordnen» (Draufsicht mit
+  Schnittverlauf und das ganze Werkstück in 3D), Übung 2
+  «Schnittverlauf finden». Reiter «Skript 2.6.3»:
   die vier Teile der Skript-Übungen a) bis d) (S. 34–36) mit den
   Lösungen zum Aufdecken, angeordnet wie auf dem Blatt (Schnitte in
   Projektionslage, verdeckte Kanten, Halbschnitt); auch auf diesen
