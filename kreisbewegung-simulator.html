@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kreisbewegung-Simulator</title>
+<!--
+  Eigenständiger Simulator (keine Abhängigkeiten, läuft lokal im Browser)
+  zu Physik Kapitel 3 «Kinematik in zwei Raumrichtungen», Abschnitt 3.6
+  «Gleichförmige Kreisbewegung». Schwesterwerkzeug zum Wurf-Simulator
+  (gleicher Aufbau, gleiche Bedienung). Fünf Modi:
+    1 Kreisbewegung    – r und T frei; v tangential, a_R zum Mittelpunkt,
+                         «Schatten» in x- und y-Richtung, Stroboskop,
+                         Diagramme Ort, Geschwindigkeit, Beschleunigung.
+    2 Δv und a_R       – Herleitung wie Skriptfigur (b): v1, v2 und
+                         Δv = v2 − v1 im Vektordreieck; Δt verkleinern,
+                         Δv/Δt geht gegen v²/r und zeigt zum Mittelpunkt.
+    3 Loslassen        – Ball am Faden, Blick von oben: Faden reisst, Ball
+                         fliegt tangential geradeaus; Ziel treffen.
+    4 a_R messen       – Messreihe a_R(v) bei festem r bzw. a_R(r) bei
+                         festem v; Parabel bzw. Hyperbel.
+    5 Radius bestimmen – virtuelles Labor zum Skriptversuch «Handy in der
+                         Salatschleuder»: Sensor misst a_R, Stoppuhr 10
+                         Umläufe, mit Messrauschen; r = a_R·T²/(4π²).
+  Idealisiert: Tempo exakt konstant, punktförmiger Körper.
+  Farben wie im Skript: v grün, a_R orange, Δs rot.
+  Selbst erstellt, 14.12.2026. Eigenes Material (keine Buchinhalte).
+-->
+<style>
+  :root{
+    --paper:#F6F7F4; --grid:#E3E7E0; --ink:#1E2A38; --ink-soft:#5B6878;
+    --rule:#9AA6B4; --blue:#005AC8; --blue-wash:#DCE4F5;
+    --x:#005AC8; --y:#CC0000; --v:#008C00; --g:#D96D00; --ziel:#6B3FA0;
+    --ok:#2E7D4F; --ok-wash:#DDEFE3; --bad:#B3402F; --bad-wash:#F5DDD8;
+    --font:"Avenir Next","Segoe UI",Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);
+    background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+    background-size:24px 24px}
+  body{padding:18px 22px 40px;max-width:1240px;margin:0 auto;font-size:15px;line-height:1.4}
+
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;border-bottom:1.5px solid var(--ink);padding-bottom:10px;margin-bottom:12px}
+  h1{font-size:22px;font-weight:600;margin:0;letter-spacing:-.01em;white-space:nowrap}
+  h1 span{color:var(--blue);font-weight:500}
+  nav.modes{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+  nav.modes button{font:inherit;font-size:14px;padding:5px 12px;border:1.5px solid var(--ink);background:#fff;color:var(--ink);border-radius:3px;cursor:pointer}
+  nav.modes button.on{background:var(--ink);color:#fff}
+  nav.modes button:hover:not(.on){background:var(--blue-wash)}
+
+  .intro{margin:0 0 12px;font-size:14.5px;max-width:900px}
+  .assume{display:inline-block;background:#fff;border:1.5px dashed var(--ink-soft);padding:4px 10px;margin:0 0 12px;font-size:14px}
+  .assume b{font-weight:600}
+  i{font-style:italic}
+  sub{font-size:.72em;line-height:0}
+  .cx{color:var(--x)} .cy{color:var(--y)} .cv{color:var(--v)} .cg{color:var(--g)} .cz{color:var(--ziel)}
+
+  .controls{display:none;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:10px}
+  .controls.show{display:flex}
+  .controls label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+  .controls input[type=number]{width:74px;font:inherit;padding:4px 6px;border:1px solid var(--rule);border-radius:3px;background:#fff;color:var(--ink);text-align:right}
+  .controls input[type=range]{width:170px;accent-color:var(--blue)}
+  .controls input[type=checkbox]{width:16px;height:16px;accent-color:var(--g)}
+  .controls select{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--rule);padding:4px 8px;border-radius:3px}
+  .controls .sep{width:1px;height:26px;background:var(--rule)}
+  button{font:inherit;padding:6px 14px;border:1.5px solid var(--ink);background:#fff;color:var(--ink);border-radius:3px;cursor:pointer}
+  button.primary{background:var(--ink);color:#fff;min-width:96px}
+  button:hover{background:var(--blue-wash)} button.primary:hover{background:var(--blue)}
+  button:disabled{opacity:.45;cursor:default}
+  .timebar{display:flex;align-items:center;gap:12px;margin:4px 0 12px}
+  .timebar.hidden{display:none}
+  .timebar input[type=range]{flex:1;accent-color:var(--blue)}
+  .timebar b{font-variant-numeric:tabular-nums;min-width:82px;font-size:18px}
+
+  .sheet{background:#fff;border:1.5px solid var(--ink);position:relative}
+  .sheet .title{position:absolute;left:0;top:0;background:var(--ink);color:#fff;font-size:12px;padding:3px 9px;letter-spacing:.02em;z-index:1}
+  canvas{display:block;width:100%;height:auto}
+  #scene{touch-action:none}
+  .diagrams canvas{cursor:col-resize;touch-action:none}
+  .banner{position:absolute;right:12px;top:10px;font-size:18px;font-weight:600;padding:6px 14px;border-radius:3px;display:none;z-index:1}
+  .banner.ok{display:block;background:var(--ok-wash);color:var(--ok);border:1.5px solid var(--ok)}
+  .banner.bad{display:block;background:var(--bad-wash);color:var(--bad);border:1.5px solid var(--bad)}
+
+  /* Szene und Messwerte nebeneinander (Kreis braucht keine volle Breite) */
+  .stage{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:start;margin-bottom:14px}
+  .stage.wide{grid-template-columns:minmax(0,1fr)}
+  .readout{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  .stage.wide .readout{grid-template-columns:repeat(6,1fr)}
+  .tile{background:#fff;border:1.5px solid var(--rule);padding:8px 12px;font-variant-numeric:tabular-nums;line-height:1.2;min-width:0}
+  .tile small{display:block;color:var(--ink-soft);font-size:12px;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile b{font-size:21px;font-weight:600;white-space:nowrap}
+  .tile.long b{font-size:17px}
+  .tile.x{border-color:var(--x)} .tile.y{border-color:var(--y)} .tile.v{border-color:var(--v)} .tile.g{border-color:var(--g);border-width:2px} .tile.z{border-color:var(--ziel)}
+
+  .lower{display:none} .lower.show{display:block}
+  .diagrams{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+  h2{font-size:18px;font-weight:600;margin:24px 0 10px;border-bottom:1.5px solid var(--ink);padding-bottom:6px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline}
+  h2 .tools{margin-left:auto;display:flex;gap:14px;align-items:center;font-size:15px;font-weight:400;flex-wrap:wrap}
+  h2 .tools label{display:flex;align-items:center;gap:6px;cursor:pointer}
+  h2 .tools input{accent-color:var(--g);width:16px;height:16px}
+  table{border-collapse:collapse;width:100%;background:#fff;border:1.5px solid var(--ink);font-variant-numeric:tabular-nums;font-size:14px;margin-bottom:12px}
+  th,td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--grid)}
+  th{background:var(--ink);color:#fff;font-weight:500;font-size:13px}
+  th.cv,th.cy,th.cg{color:#fff}
+  td.empty{text-align:left;color:var(--ink-soft);padding:14px 10px;line-height:1.5}
+  tr.hl td{background:var(--blue-wash)}
+  .rev{display:none} .reveal .rev{display:table-cell}
+  .box{background:#fff;border:1.5px solid var(--rule);border-left:5px solid var(--g);padding:10px 14px;font-size:14px;margin-bottom:12px}
+  .box p{margin:0 0 6px} .box p:last-child{margin:0}
+  .box.hidden{display:none}
+  .formula{font-size:17px;font-variant-numeric:tabular-nums;margin:6px 0}
+  .eval{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:10px 0}
+  .eval input[type=number]{width:96px;font:inherit;font-size:16px;padding:5px 8px;border:1.5px solid var(--ink);border-radius:3px;background:#fff;text-align:right}
+  .msg{font-weight:600;min-height:1.4em}
+  .msg.ok{color:var(--ok)} .msg.bad{color:var(--bad)} .msg.near{color:var(--g)}
+
+  @media (max-width:900px){.diagrams,.two,.stage{grid-template-columns:minmax(0,1fr)}.readout,.stage.wide .readout{grid-template-columns:repeat(3,1fr)}nav.modes{margin-left:0}}
+  @media (max-width:520px){.readout,.stage.wide .readout{grid-template-columns:repeat(2,1fr)}.controls input[type=range]{width:120px}h1{white-space:normal}}
+  .hint{color:var(--ink-soft);font-size:13px;margin:10px 2px 0}
+  footer{margin-top:26px;color:var(--ink-soft);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Kreisbewegung-Simulator: <span id="subtitle">Kreisbewegung</span></h1>
+  <nav class="modes" id="modes">
+    <button data-mode="kreis" class="on">1 Kreisbewegung</button>
+    <button data-mode="dv">2 Δ<i>v</i> und <i>a</i><sub>R</sub></button>
+    <button data-mode="los">3 Loslassen</button>
+    <button data-mode="mess">4 <i>a</i><sub>R</sub> messen</button>
+    <button data-mode="labor">5 Radius bestimmen</button>
+  </nav>
+</header>
+
+<p class="intro" id="intro"></p>
+<div class="assume" id="assume"></div>
+
+<section class="controls" id="ctl-kreis">
+  <label>Radius <i>r</i><input id="k-rs" type="range" min="0.5" max="5" step="0.1" value="2"><input id="k-r" type="number" min="0.5" max="5" step="0.1" value="2"> m</label>
+  <label>Umlaufzeit <i>T</i><input id="k-Ts" type="range" min="1" max="10" step="0.1" value="4"><input id="k-T" type="number" min="1" max="10" step="0.1" value="4"> s</label>
+  <span class="sep"></span>
+  <label><input id="k-vec" type="checkbox" checked> Vektoren</label>
+  <label><input id="k-shadow" type="checkbox"> Schatten in <i>x</i> und <i>y</i></label>
+  <label><input id="k-strobe" type="checkbox" checked> Stroboskop</label>
+</section>
+
+<section class="controls" id="ctl-dv">
+  <label>Radius <i>r</i><input id="d-rs" type="range" min="0.5" max="5" step="0.1" value="2"><input id="d-r" type="number" min="0.5" max="5" step="0.1" value="2"> m</label>
+  <label><span class="cv">Tempo <i>v</i></span><input id="d-vs" type="range" min="1" max="10" step="0.5" value="3"><input id="d-v" type="number" min="1" max="10" step="0.5" value="3"> m/s</label>
+  <span class="sep"></span>
+  <button id="d-half" class="primary" title="rückt B näher zu A">Δt halbieren</button>
+  <button id="d-log">In die Tabelle eintragen</button>
+</section>
+
+<section class="controls" id="ctl-los">
+  <label>Fadenlänge <i>r</i><input id="l-rs" type="range" min="1" max="2.5" step="0.1" value="1.5"><input id="l-r" type="number" min="1" max="2.5" step="0.1" value="1.5"> m</label>
+  <label><span class="cv">Tempo <i>v</i></span><input id="l-vs" type="range" min="1" max="6" step="0.5" value="3"><input id="l-v" type="number" min="1" max="6" step="0.5" value="3"> m/s</label>
+  <span class="sep"></span>
+  <label><input id="l-tan" type="checkbox"> Zielhilfe (Tangente)</label>
+  <label><input id="l-explain" type="checkbox"> Erklärung</label>
+</section>
+
+<section class="controls" id="ctl-mess">
+  <label>Messreihe <select id="m-vary"><option value="v">Tempo v ändern, Radius r fest</option><option value="r">Radius r ändern, Tempo v fest</option></select></label>
+  <label>Radius <i>r</i><input id="m-rs" type="range" min="0.5" max="5" step="0.5" value="2"><input id="m-r" type="number" min="0.5" max="5" step="0.5" value="2"> m</label>
+  <label><span class="cv">Tempo <i>v</i></span><input id="m-vs" type="range" min="1" max="10" step="1" value="4"><input id="m-v" type="number" min="1" max="10" step="1" value="4"> m/s</label>
+  <span class="sep"></span>
+  <button id="m-serie" title="trägt die ganze Messreihe auf einmal ein">Ganze Messreihe</button>
+  <button id="m-clear">Messreihe löschen</button>
+</section>
+
+<section class="controls" id="ctl-labor">
+  <label>Drehstufe (wie schnell gekurbelt wird)<input id="b-ps" type="range" min="1" max="10" step="1" value="5"><input id="b-p" type="number" min="1" max="10" step="1" value="5"></label>
+  <span class="sep"></span>
+  <button id="b-new">Handy neu hinlegen</button>
+</section>
+
+<section class="controls show" id="ctl-common">
+  <label>Ablauf <select id="speed"><option value="0.1">⅒×</option><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+  <button id="play" class="primary">▶ Start</button>
+  <button id="reset">↺ Zurück</button>
+</section>
+<div class="timebar" id="timebar">
+  <span id="tlab"><i>t</i> =</span><b id="tval">0.00 s</b>
+  <input id="tslider" type="range" min="0" max="1" step="any" value="0">
+</div>
+
+<div class="stage" id="stage">
+  <section class="sheet"><span class="title" id="scenetitle">Bahn (massstäblich)</span><div class="banner" id="banner"></div><canvas id="scene" height="420"></canvas></section>
+  <section class="readout" id="readout"></section>
+</div>
+
+<!-- Modus 1 -->
+<div class="lower" id="lower-kreis">
+  <h2><span>Diagramme (zwei Umläufe)</span>
+    <span class="tools"><label><input id="k-eq" type="checkbox"> Gleichungen zeigen</label></span>
+  </h2>
+  <div class="box hidden" id="k-eqbox">
+    <p class="formula"><i>f</i> = 1/<i>T</i>&emsp;&emsp;<span class="cv"><i>v</i> = 2π·<i>r</i>/<i>T</i> = 2π·<i>r</i>·<i>f</i></span>&emsp;&emsp;<span class="cg"><i>a</i><sub>R</sub> = <i>v</i>²/<i>r</i> = 4π²·<i>r</i>/<i>T</i>²</span></p>
+    <p>Pro Umlauf legt der Körper den Kreisumfang 2π·<i>r</i> in der Zeit <i>T</i> zurück. Der Betrag von <i>v</i> bleibt konstant, die Richtung dreht sich dauernd: Darum ist die Bewegung beschleunigt. <i>a</i><sub>R</sub> zeigt immer zum Mittelpunkt und steht senkrecht auf <i>v</i>.</p>
+    <p>In den Diagrammen schwanken die Komponenten hin und her (jede Richtung für sich ist eine Schwingung), die Beträge |<i>v</i>| und |<i>a</i>| bleiben konstant.</p>
+  </div>
+  <main class="diagrams">
+    <section class="sheet"><span class="title">Zeit-Ort</span><canvas class="dg" id="k-dx" height="250"></canvas></section>
+    <section class="sheet"><span class="title">Zeit-Geschwindigkeit</span><canvas class="dg" id="k-dv" height="250"></canvas></section>
+    <section class="sheet"><span class="title">Zeit-Beschleunigung</span><canvas class="dg" id="k-da" height="250"></canvas></section>
+  </main>
+</div>
+
+<!-- Modus 2 -->
+<div class="lower" id="lower-dv">
+  <h2><span>Messreihe: Δ<i>v</i>/Δ<i>t</i> für immer kleinere Δ<i>t</i></span>
+    <span class="tools"><label><input id="d-reveal" type="checkbox"> Zusammenhang zeigen</label><button id="d-clear">Messreihe löschen</button></span>
+  </h2>
+  <div class="two">
+    <div>
+      <table id="d-table"><thead><tr><th>Δθ (°)</th><th>Δt (s)</th><th class="cy">Δs (m)</th><th class="cg">Δv (m/s)</th><th class="cg">Δv/Δt (m/s²)</th><th class="rev">v²/r (m/s²)</th><th class="rev">Abweichung</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div>
+      <div class="box" id="d-q">
+        <p><b>Beobachten:</b> Wohin zeigt Δ<i>v</i>, wenn B nahe bei A liegt? Vergleichen Sie mit der Richtung von <i>v</i>.</p>
+        <p><b>Messen:</b> Tragen Sie die Werte ein, halbieren Sie Δ<i>t</i> und tragen Sie wieder ein. Welchem Wert nähert sich Δ<i>v</i>/Δ<i>t</i>? Wie ändert er sich, wenn Sie <i>v</i> verdoppeln oder <i>r</i> verdoppeln?</p>
+      </div>
+      <div class="box hidden" id="d-a">
+        <p class="formula">Δ<i>v</i>/<i>v</i> = Δ<i>s</i>/<i>r</i>&emsp;⇒&emsp;<span class="cg"><i>a</i><sub>R</sub> = Δ<i>v</i>/Δ<i>t</i> = (<i>v</i>/<i>r</i>)·(Δ<i>s</i>/Δ<i>t</i>) = <i>v</i>²/<i>r</i></span></p>
+        <p><b>Betrag:</b> Die beiden getönten Dreiecke sind ähnlich: zwei gleich lange Seiten (<i>r</i> und <i>r</i> bzw. <i>v</i> und <i>v</i>) mit dem gleichen Winkel Δθ dazwischen. Für kleines Δ<i>t</i> ist die Sehne AB praktisch gleich dem Bogen Δ<i>s</i> = <i>v</i>·Δ<i>t</i>.</p>
+        <p><b>Richtung:</b> Für kleines Δ<i>t</i> steht Δ<i>v</i> senkrecht auf <i>v</i> und zeigt zum Mittelpunkt, also auch die Beschleunigung: <b>Zentripetalbeschleunigung</b>.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modus 3 -->
+<div class="lower" id="lower-los">
+  <h2><span>Wohin fliegt der Ball?</span></h2>
+  <div class="box" id="l-q">
+    <p><b>Vorhersage:</b> Der Faden reisst. Fliegt der Ball (a) vom Mittelpunkt weg nach aussen, (b) in einem Bogen weiter oder (c) geradeaus? Skizzieren Sie Ihre Vermutung, dann ausprobieren.</p>
+    <p><b>Zielen:</b> «Start» drücken, im richtigen Moment «Loslassen» (Leertaste). Das Ziel lässt sich mit der Maus verschieben. An welcher Stelle des Kreises müssen Sie loslassen? Probieren Sie es zuerst ohne Zielhilfe.</p>
+  </div>
+  <div class="box hidden" id="l-a">
+    <p><b>Solange der Faden hält,</b> zwingt er den Ball dauernd zur Mitte hin: Die Geschwindigkeit ändert ihre Richtung (<span class="cg"><i>a</i><sub>R</sub> = <i>v</i>²/<i>r</i></span>).</p>
+    <p><b>Reisst der Faden,</b> gibt es keine Beschleunigung mehr. Der Ball behält die Geschwindigkeit des Loslassmoments, Betrag <i>und</i> Richtung, und fliegt <b>geradeaus entlang der Tangente</b> weiter: nicht nach aussen und nicht im Bogen. (Hammerwerfen, Funken an der Schleifscheibe, Wasser in der Salatschleuder.)</p>
+    <p><b>Richtig zielen:</b> Loslassen, wenn die Tangente durch das Ziel geht (oranger Punkt). Dort steht die Flugbahn senkrecht auf dem Radius.</p>
+  </div>
+</div>
+
+<!-- Modus 4 -->
+<div class="lower" id="lower-mess">
+  <h2><span id="m-title">Messreihe</span>
+    <span class="tools"><label><input id="m-reveal" type="checkbox"> Zusammenhang zeigen</label></span>
+  </h2>
+  <div class="two">
+    <section class="sheet"><span class="title" id="m-charttitle">Diagramm</span><canvas id="m-chart" height="300"></canvas></section>
+    <div>
+      <table id="m-table"><thead><tr><th>r (m)</th><th class="cv">v (m/s)</th><th>T (s)</th><th class="cg">a<sub>R</sub> (m/s²)</th><th class="rev">v²/r (m/s²)</th></tr></thead><tbody></tbody></table>
+      <div class="box" id="m-q">
+        <p><b>Fragen:</b> Wie ändert sich <i>a</i><sub>R</sub>, wenn das Tempo verdoppelt wird (bei gleichem Radius)? Und wenn der Radius verdoppelt wird (bei gleichem Tempo)? Suchen Sie passende Zeilen in der Tabelle.</p>
+        <p>Jeder volle Umlauf wird eingetragen; «Ganze Messreihe» füllt die Tabelle auf einmal.</p>
+      </div>
+      <div class="box hidden" id="m-a">
+        <p class="formula"><span class="cg"><i>a</i><sub>R</sub> = <i>v</i>²/<i>r</i></span></p>
+        <p><b>Tempo:</b> <i>a</i><sub>R</sub> wächst mit <i>v</i>² (Parabel): doppeltes Tempo, vierfache Beschleunigung.</p>
+        <p><b>Radius:</b> <i>a</i><sub>R</sub> ist umgekehrt proportional zu <i>r</i> (Hyperbel): doppelter Radius, halbe Beschleunigung. Je schneller und je enger die Kurve, desto grösser <i>a</i><sub>R</sub>.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modus 5 -->
+<div class="lower" id="lower-labor">
+  <h2><span>Auswertung: Abstand des Sensors von der Drehachse</span>
+    <span class="tools"><button id="b-solve">Auflösen</button><button id="b-clear">Messreihe löschen</button></span>
+  </h2>
+  <div class="two">
+    <div>
+      <table id="b-table"><thead><tr><th>Nr.</th><th>Drehstufe</th><th>10 Umläufe (s)</th><th class="cg">a<sub>R</sub> (m/s²)</th><th class="rev">T (s)</th><th class="rev">r (cm)</th></tr></thead><tbody></tbody></table>
+      <div class="box" id="b-q">
+        <p><b>Aufgabe:</b> Das Handy liegt irgendwo im Korb der Salatschleuder. Sein Beschleunigungssensor misst <i>a</i><sub>R</sub>, die Stoppuhr die Zeit für 10 Umläufe.</p>
+        <p>Bestimmen Sie daraus den Abstand <i>r</i> des Sensors von der Drehachse. Mehrere Messungen (auch mit anderer Drehstufe) mitteln, dann rechts eintragen.</p>
+      </div>
+      <div class="box hidden" id="b-a">
+        <p class="formula"><i>T</i> = <i>t</i><sub>10</sub>/10&emsp;&emsp;<i>a</i><sub>R</sub> = 4π²·<i>r</i>/<i>T</i>²&emsp;⇒&emsp;<i>r</i> = <i>a</i><sub>R</sub>·<i>T</i>²/(4π²)</p>
+        <p id="b-dev"></p>
+      </div>
+    </div>
+    <div>
+      <div class="eval">
+        <label>Mein Resultat: <i>r</i> = <input id="b-in" type="number" step="0.1" min="0" max="100"> cm</label>
+        <button id="b-check" class="primary">Prüfen</button>
+        <span class="msg" id="b-msg"></span>
+      </div>
+      <p class="hint">Messrauschen wie im Labor: Stoppuhr ±0.05 s auf 10 Umläufe, Sensor ±1.5 %. Toleranz für «richtig»: 5 %.</p>
+    </div>
+  </div>
+</div>
+
+<p class="hint" id="hint"></p>
+<footer>Kreisbewegung-Simulator · Physik Kapitel 3.6 (Gleichförmige Kreisbewegung) · M. Schmid, Technische Berufsschule Zürich · eine HTML-Datei, keine Abhängigkeiten.</footer>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const G=9.81,TAU=2*Math.PI;
+const FONT='"Avenir Next","Segoe UI",Helvetica,Arial,sans-serif';
+const C={ink:'#1E2A38',soft:'#5B6878',rule:'#9AA6B4',grid:'#E3E7E0',x:'#005AC8',y:'#CC0000',v:'#008C00',a:'#D96D00',ghost:'#9AA6B4',ok:'#2E7D4F',bad:'#B3402F',ziel:'#6B3FA0',board:'#8A5A2B'};
+const AR='<i>a</i><sub>R</sub>';
+const fmt=(v,d)=>(Math.abs(v)<5e-13?0:v).toFixed(d);
+function niceStep(raw){if(!(raw>0))return 1;const p=Math.pow(10,Math.floor(Math.log10(raw)));const m=raw/p;return (m<1.5?1:m<3.5?2:m<7.5?5:10)*p;}
+function niceCeil(val){if(!(val>0))return 1;const p=Math.pow(10,Math.floor(Math.log10(val)));const m=val/p;return (m<=1.0001?1:m<=2.0001?2:m<=5.0001?5:10)*p;}
+
+// ---------- Physik ----------
+// Gleichförmige Kreisbewegung um den Ursprung, Gegenuhrzeigersinn, Start bei (r|0)
+function circ(r,T){
+  const v=TAU*r/T,a=v*v/r;
+  return{r,T,v,a,f:1/T,
+    ang:t=>TAU*t/T,
+    pos:t=>{const w=TAU*t/T;return{x:r*Math.cos(w),y:r*Math.sin(w)};},
+    vel:t=>{const w=TAU*t/T;return{vx:-v*Math.sin(w),vy:v*Math.cos(w)};},
+    acc:t=>{const w=TAU*t/T;return{ax:-a*Math.cos(w),ay:-a*Math.sin(w)};}};
+}
+
+// ---------- Zustand ----------
+let mode='kreis',t=0,playing=false,speed=1,lastTs=null,cur=null,view=null;
+const S={
+  kreis:{r:2,T:4,vec:true,shadow:false,strobe:true},
+  dv:{r:2,v:3,rows:[],reveal:false},
+  los:{r:1.5,v:3,xT:5,yT:1.5,tangent:false,explain:false,tRel:null,res:null,tries:0,hits:0},
+  mess:{r:2,v:4,vary:'v',rows:[],reveal:false},
+  labor:{p:5,dev:null,f:null,shots:[],solved:false}
+};
+const TH0=40*Math.PI/180;   // Lage von Punkt A im Modus 2 (wie Skriptfigur)
+const HITR=0.4;             // Radius des Ziels im Modus 3 (m)
+const LOSB={xmin:-8,xmax:8,ymin:-3.2,ymax:3.2};
+// Tischbreite an die Zeichenfläche anpassen (schmale Bildschirme: kürzerer Tisch, dafür grösser)
+function losBounds(){
+  const cv=$('scene'),W=cv.clientWidth||600,H=window.innerWidth<700?320:420;
+  const xm=Math.min(8,Math.max(4.2,Math.floor(3.2*(W-66)/(H-68)*10)/10));
+  LOSB.xmin=-xm;LOSB.xmax=xm;
+}
+const INTRO={
+  kreis:'Ein Körper läuft mit konstantem Tempo <i>v</i> auf einem Kreis mit Radius <i>r</i>; für einen Umlauf braucht er die Zeit <i>T</i>. Beobachten Sie die Geschwindigkeit <i>v</i> (tangential) und die Zentripetalbeschleunigung '+AR+' (zum Mittelpunkt): Der Betrag von <i>v</i> bleibt, die Richtung ändert sich dauernd. «Schatten» zeigt die Bewegung getrennt in <i>x</i>- und <i>y</i>-Richtung.',
+  dv:'Woher kommt '+AR+' = <i>v</i>²/<i>r</i>? Zwischen den Punkten A und B vergeht die Zeit Δ<i>t</i>. Rechts sind <i>v</i>₁ und <i>v</i>₂ vom gleichen Punkt aus gezeichnet; ihre Differenz Δ<i>v</i> = <i>v</i>₂ − <i>v</i>₁, geteilt durch Δ<i>t</i>, ist die mittlere Beschleunigung. Machen Sie Δ<i>t</i> immer kleiner (Schieber oder «Δt halbieren») und beobachten Sie Richtung und Betrag.',
+  los:'Blick von oben: Ein Ball kreist an einem Faden auf einem glatten Tisch. Wohin fliegt er, wenn der Faden reisst? Lassen Sie im richtigen Moment los und treffen Sie das Ziel.',
+  mess:'Wie hängt die Zentripetalbeschleunigung vom Tempo <i>v</i> und vom Radius <i>r</i> ab? Ändern Sie nur eine der beiden Grössen und lassen Sie die andere fest. Jeder volle Umlauf wird als Messpunkt eingetragen.',
+  labor:'Virtuelles Labor zum Skriptversuch: Ein Handy liegt in der Salatschleuder. Sein Beschleunigungssensor (phyphox «Zentripetalbeschleunigung») misst '+AR+', die Stoppuhr die Zeit für 10 Umläufe, beides mit Messrauschen. Bestimmen Sie den Abstand <i>r</i> des Sensors von der Drehachse.'
+};
+const HINT={
+  kreis:'Leertaste: Start/Stopp · ←/→: Zeit schrittweise · R: zurück · in ein Diagramm klicken oder ziehen: Zeit setzen.',
+  dv:'Schieber oder ←/→: Δt ändern · Punkt B lässt sich auch mit der Maus auf dem Kreis verschieben.',
+  los:'Leertaste: Start, dann Loslassen · Ziel mit der Maus verschieben · R: zurück · «Ablauf ¼×» gibt mehr Zeit zum Zielen.',
+  mess:'Leertaste: Start/Stopp · ←/→: Zeit schrittweise · R: zurück · Umlauf bis zum Ende laufen lassen, damit er in die Tabelle kommt.',
+  labor:'Jede Messung (10 Umläufe) liefert neue Werte von Stoppuhr und Sensor · Leertaste: Drehen · R: zurück.'
+};
+const SUB={kreis:'Kreisbewegung',dv:'Δv und Zentripetalbeschleunigung',los:'Loslassen',mess:'Zentripetalbeschleunigung messen',labor:'Radius bestimmen'};
+const TITLE={kreis:'Bahn (massstäblich)',dv:'Zwei Punkte A und B, Vektordreieck',los:'Blick von oben auf den Tisch',mess:'Bahn (massstäblich)',labor:'Salatschleuder von oben (Skizze, nicht massstäblich)'};
+const ASSUME={
+  kreis:'Tempo exakt konstant, punktförmiger Körper, Drehsinn gegen den Uhrzeiger.',
+  dv:'Tempo exakt konstant; die Pfeillängen im Vektordreieck sind vergrössert gezeichnet.',
+  los:'keine Reibung, kein Luftwiderstand; der Faden reisst schlagartig.',
+  mess:'Tempo exakt konstant, punktförmiger Körper.',
+  labor:'Die Schleuder dreht während einer Messung gleichmässig; <i>r</i> ist unbekannt.'
+};
+
+// ---------- Aufbau des aktuellen Versuchs ----------
+function build(keepT){
+  const s=S[mode];let tmin=0;
+  if(mode==='kreis'){
+    const p=circ(s.r,s.T),R=s.r*1.75;
+    cur={T:2*p.T,p,bounds:{xmin:-R,xmax:R,ymin:-R,ymax:R}};
+  }else if(mode==='dv'){
+    const p=circ(s.r,TAU*s.r/s.v),R=s.r*1.32;
+    tmin=p.T/720;
+    cur={T:p.T/2,p,tmin,bounds:{xmin:-R,xmax:R+3.6*s.r,ymin:-R,ymax:R}};
+    if(!keepT){t=p.T/6;keepT=true;}   // Start mit Δθ = 60° wie im Skript
+  }else if(mode==='los'){
+    losBounds();clampTarget();
+    const p=circ(s.r,TAU*s.r/s.v);s.tRel=null;s.res=null;
+    cur={T:Infinity,p,bounds:LOSB};
+  }else if(mode==='mess'){
+    const p=circ(s.r,TAU*s.r/s.v);
+    cur={T:p.T,p,bounds:{xmin:-6.3,xmax:6.3,ymin:-6.3,ymax:6.3},logged:false};
+  }else{
+    if(!s.dev)newDev();
+    if(s.f===null)s.f=spinFreq(s.p);
+    const p=circ(s.dev.r,1/s.f);
+    cur={T:10*p.T,p,bounds:{xmin:-1,xmax:1,ymin:-1,ymax:1},meas:null};
+  }
+  if(!keepT)t=0; else t=Math.max(tmin,Math.min(t,cur.T));
+  const sl=$('tslider');sl.min=tmin;sl.max=isFinite(cur.T)?cur.T:1;sl.value=t;
+  $('banner').className='banner';
+  draw();
+}
+function spinFreq(p){return (0.8+0.25*p)*(1+(Math.random()-0.5)*0.03);}
+function newDev(){
+  const s=S.labor;
+  s.dev={r:Math.round(60+Math.random()*80)/1000};   // 6.0 bis 14.0 cm
+  s.shots=[];s.solved=false;s.f=spinFreq(s.p);
+  $('b-in').value='';$('b-msg').textContent='';$('b-msg').className='msg';
+  $('lower-labor').classList.remove('reveal');$('b-a').classList.add('hidden');
+  renderBTable();
+}
+function clampTarget(){
+  const s=S.los,min=s.r+0.8,xl=LOSB.xmax-0.6,yl=LOSB.ymax-0.5;
+  s.xT=Math.min(xl,Math.max(-xl,s.xT));s.yT=Math.min(yl,Math.max(-yl,s.yT));
+  let d=Math.hypot(s.xT,s.yT);
+  if(d<min){
+    if(d<1e-6){s.xT=min;s.yT=0;}else{s.xT*=min/d;s.yT*=min/d;}
+    if(Math.abs(s.yT)>yl){s.yT=Math.sign(s.yT)*yl;s.xT=(s.xT>=0?1:-1)*Math.sqrt(Math.max(0,min*min-yl*yl));}
+  }
+}
+// Winkel, bei dem die Tangente (in Laufrichtung) durch das Ziel geht
+function idealAngle(){
+  const s=S.los,d=Math.hypot(s.xT,s.yT);
+  const a=Math.atan2(s.yT,s.xT)-Math.acos(Math.min(1,s.r/d));
+  return ((a%TAU)+TAU)%TAU;
+}
+function release(){
+  const s=S.los,p=cur.p,q=p.pos(t),w=p.vel(t),ux=w.vx/p.v,uy=w.vy/p.v;
+  const dx=s.xT-q.x,dy=s.yT-q.y,L=dx*ux+dy*uy,perp=Math.abs(dx*uy-dy*ux);
+  const hit=L>0&&perp<HITR;let dist;
+  if(hit)dist=Math.max(0,L-Math.sqrt(HITR*HITR-perp*perp));
+  else{
+    const b=cur.bounds;let m=Infinity;
+    if(ux>1e-9)m=Math.min(m,(b.xmax-q.x)/ux);if(ux<-1e-9)m=Math.min(m,(b.xmin-q.x)/ux);
+    if(uy>1e-9)m=Math.min(m,(b.ymax-q.y)/uy);if(uy<-1e-9)m=Math.min(m,(b.ymin-q.y)/uy);
+    dist=m;
+  }
+  let d=(((p.ang(t)-idealAngle())%TAU)+TAU)%TAU;if(d>Math.PI)d-=TAU;
+  s.tRel=t;s.res={hit,early:d<0,deg:Math.abs(d)*180/Math.PI,ang:((p.ang(t)%TAU)+TAU)%TAU,counted:false};
+  cur.T=t+dist/p.v;
+}
+
+// ---------- Zeichnen ----------
+function fit(cv,cssH){
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth||600;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(cssH*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(cssH*dpr);cv.style.height=cssH+'px';}
+  const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);return{c,W:w,H:cssH};
+}
+function makeView(W,H,b){
+  const padL=48,padR=18,padT=30,padB=38;
+  const s=Math.min((W-padL-padR)/(b.xmax-b.xmin),(H-padT-padB)/(b.ymax-b.ymin));
+  const slack=Math.max(0,(W-padL-padR)-(b.xmax-b.xmin)*s)/2;
+  const slackY=Math.max(0,(H-padT-padB)-(b.ymax-b.ymin)*s)/2;
+  const ox=padL+slack-b.xmin*s,oy=H-padB-slackY+b.ymin*s;
+  return{s,X:x=>ox+x*s,Y:y=>oy-y*s,invX:px=>(px-ox)/s,invY:py=>(oy-py)/s,b,W,H,padL,padB};
+}
+function arrow(c,x1,y1,x2,y2,color,w){
+  const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy);if(L<2)return;
+  const ux=dx/L,uy=dy/L,hl=Math.min(10,L*0.5),hw=hl*0.55;
+  c.strokeStyle=color;c.fillStyle=color;c.lineWidth=w||2.2;c.setLineDash([]);
+  c.beginPath();c.moveTo(x1,y1);c.lineTo(x2-ux*hl,y2-uy*hl);c.stroke();
+  c.beginPath();c.moveTo(x2,y2);c.lineTo(x2-ux*hl-uy*hw,y2-uy*hl+ux*hw);c.lineTo(x2-ux*hl+uy*hw,y2-uy*hl-ux*hw);c.closePath();c.fill();
+}
+function ball(c,x,y,color,r){c.fillStyle=color;c.beginPath();c.arc(x,y,r||6,0,7);c.fill();}
+// Text mit Tiefstellung: «a_R», «v_x» (ein Zeichen nach dem Unterstrich)
+function text(c,txt,x,y,size){
+  size=size||12;const sg=[];let m,last=0;const re=/_([A-Za-z0-9])/g;
+  while((m=re.exec(txt))){if(m.index>last)sg.push([txt.slice(last,m.index),0]);sg.push([m[1],1]);last=re.lastIndex;}
+  if(last<txt.length)sg.push([txt.slice(last),0]);
+  const f=sub=>(sub?size*0.75:size)+'px '+FONT;
+  let w=0;for(const [s,sub] of sg){c.font=f(sub);w+=c.measureText(s).width;}
+  const al=c.textAlign;let x0=al==='center'?x-w/2:al==='right'?x-w:x;
+  c.textAlign='left';
+  for(const [s,sub] of sg){c.font=f(sub);c.fillText(s,x0,y+(sub?size*0.3:0));x0+=c.measureText(s).width;}
+  c.textAlign=al;c.font=f(0);return w;
+}
+function label(c,txt,x,y,color,align){c.fillStyle=color||C.ink;c.textAlign=align||'left';c.textBaseline='middle';text(c,txt,x,y,12);}
+function gridAxes(c,v){
+  const b=v.b,st=niceStep((b.xmax-b.xmin)/8),dec=st<1?1:0;
+  c.lineWidth=1;c.strokeStyle=C.grid;c.font='11px '+FONT;c.fillStyle=C.soft;
+  c.textAlign='center';c.textBaseline='top';
+  for(let x=Math.ceil(b.xmin/st)*st;x<=b.xmax+1e-9;x+=st){c.beginPath();c.moveTo(v.X(x),v.Y(b.ymax));c.lineTo(v.X(x),v.Y(b.ymin));c.stroke();if(Math.abs(x)>1e-9)c.fillText(fmt(x,dec),v.X(x),v.Y(0)+5);}
+  c.textAlign='right';c.textBaseline='middle';
+  for(let y=Math.ceil(b.ymin/st)*st;y<=b.ymax+1e-9;y+=st){c.beginPath();c.moveTo(v.X(b.xmin),v.Y(y));c.lineTo(v.X(b.xmax),v.Y(y));c.stroke();if(Math.abs(y)>1e-9)c.fillText(fmt(y,dec),v.X(0)-5,v.Y(y));}
+  c.strokeStyle=C.rule;c.lineWidth=1;c.beginPath();c.moveTo(v.X(b.xmin),v.Y(0));c.lineTo(v.X(b.xmax),v.Y(0));c.moveTo(v.X(0),v.Y(b.ymin));c.lineTo(v.X(0),v.Y(b.ymax));c.stroke();
+  c.fillStyle=C.ink;c.font='12px '+FONT;c.textAlign='right';c.textBaseline='bottom';c.fillText('x (m)',v.X(b.xmax),v.Y(0)-4);
+  c.textAlign='left';c.textBaseline='top';c.fillText('y (m)',v.X(0)+5,v.Y(b.ymax)+2);
+}
+// Pfeilmassstab: Pfeile werden 30 bis 60 px lang; die Legende sagt, wie viel 60 px sind
+function vscale(val){const n=niceCeil(val);return{k:60/n,n};}
+function scaleLegend(c,v,items){
+  let x=v.padL,y=v.H-13;c.textBaseline='middle';
+  c.fillStyle=C.soft;c.textAlign='left';c.font='11px '+FONT;c.fillText('Pfeilmassstab:',x,y);x+=c.measureText('Pfeilmassstab:').width+10;
+  for(const it of items){
+    arrow(c,x,y,x+60,y,it.color,2);
+    c.fillStyle=it.color;c.textAlign='left';c.textBaseline='middle';
+    x+=66+text(c,'= '+String(+it.n.toPrecision(1))+' '+it.unit,x+66,y,11)+18;
+  }
+}
+function circlePath(c,cx,cy,R,w0,w1){c.beginPath();if(w1-w0>=TAU-1e-9)c.arc(cx,cy,R,0,TAU);else c.arc(cx,cy,R,-w0,-w1,true);c.stroke();}
+
+function draw(){
+  const cv=$('scene'),isNarrow=window.innerWidth<700;
+  const {c,W,H}=fit(cv,isNarrow?320:420);
+  c.clearRect(0,0,W,H);
+  view=makeView(W,H,cur.bounds);
+  const v=view,s=S[mode];
+  if(mode==='kreis')drawKreis(c,v,s);
+  else if(mode==='dv')drawDv(c,v,s);
+  else if(mode==='los')drawLos(c,v,s);
+  else if(mode==='mess')drawMess(c,v,s);
+  else drawLabor(c,v,s);
+  $('tval').textContent=fmt(t,mode==='dv'&&t<0.1?3:2)+' s';
+  if(isFinite(cur.T))$('tslider').value=t;
+  updateReadout();
+  drawLower();
+}
+
+// Körper auf dem Kreis mit v und a_R (Modi 1 und 4)
+function drawOnCircle(c,v,p,opt){
+  const cx=v.X(0),cy=v.Y(0),R=p.r*v.s,w=p.ang(t);
+  c.strokeStyle=C.ghost;c.lineWidth=1.2;c.setLineDash([4,4]);circlePath(c,cx,cy,R,0,TAU);c.setLineDash([]);
+  c.strokeStyle=C.ink;c.lineWidth=2.2;if(w>1e-6)circlePath(c,cx,cy,R,0,Math.min(w,TAU));
+  const q=p.pos(t),bx=v.X(q.x),by=v.Y(q.y);
+  if(opt.strobe){const st=p.T/12;for(let i=0;i*st<=Math.min(t,p.T-st)+1e-9;i++){const r=p.pos(i*st);ball(c,v.X(r.x),v.Y(r.y),C.soft,3);}}
+  c.strokeStyle=C.soft;c.lineWidth=1;c.beginPath();c.moveTo(cx,cy);c.lineTo(bx,by);c.stroke();
+  ball(c,cx,cy,C.ink,2.5);label(c,'M',cx-6,cy+10,C.soft,'right');
+  if(opt.shadow){
+    const yb=v.Y(v.b.ymin),xl=v.X(v.b.xmin);
+    c.setLineDash([3,4]);c.lineWidth=1;c.strokeStyle=C.x;c.beginPath();c.moveTo(bx,by);c.lineTo(bx,yb);c.stroke();
+    c.strokeStyle=C.y;c.beginPath();c.moveTo(bx,by);c.lineTo(xl,by);c.stroke();c.setLineDash([]);
+    if(opt.strobe){const st=p.T/12;for(let i=0;i*st<=Math.min(t,p.T-st)+1e-9;i++){const r=p.pos(i*st);ball(c,v.X(r.x),yb,C.x,2.5);ball(c,xl,v.Y(r.y),C.y,2.5);}}
+    ball(c,bx,yb,C.x,5);ball(c,xl,by,C.y,5);
+  }
+  if(opt.vec){
+    const vs=vscale(p.v),as=vscale(p.a),vel=p.vel(t),acc=p.acc(t);
+    const ax=bx+acc.ax*as.k,ay=by-acc.ay*as.k,vx=bx+vel.vx*vs.k,vy=by-vel.vy*vs.k;
+    arrow(c,bx,by,ax,ay,C.a,2.6);arrow(c,bx,by,vx,vy,C.v,2.6);
+    // Beschriftung seitlich neben der Pfeilspitze
+    label(c,'v',vx+(vel.vx/p.v)*10,vy-(vel.vy/p.v)*10,C.v,'center');
+    label(c,'a_R',ax-(vel.vx/p.v)*14,ay+(vel.vy/p.v)*14,C.a,'center');
+    scaleLegend(c,v,[{color:C.v,n:vs.n,unit:'m/s'},{color:C.a,n:as.n,unit:'m/s²'}]);
+  }
+  ball(c,bx,by,C.ink,6);
+}
+function drawKreis(c,v,s){gridAxes(c,v);drawOnCircle(c,v,cur.p,s);}
+
+function drawDv(c,v,s){
+  const p=cur.p,cx=v.X(0),cy=v.Y(0),R=p.r*v.s;
+  const dth=p.ang(t),th1=TH0+dth,thm=TH0+dth/2;
+  const P=(a,rad)=>({x:cx+(rad||R)*Math.cos(a),y:cy-(rad||R)*Math.sin(a)});
+  const A=P(TH0),B=P(th1),Mid=P(thm);
+  const tint='rgba(217,109,0,.14)';
+  c.strokeStyle=C.rule;c.lineWidth=1.5;circlePath(c,cx,cy,R,0,TAU);
+  if(s.reveal){c.fillStyle=tint;c.beginPath();c.moveTo(cx,cy);c.lineTo(A.x,A.y);c.lineTo(B.x,B.y);c.closePath();c.fill();
+    c.strokeStyle=C.a;c.lineWidth=1;c.setLineDash([4,3]);c.beginPath();c.moveTo(A.x,A.y);c.lineTo(B.x,B.y);c.stroke();c.setLineDash([]);}
+  c.strokeStyle=C.soft;c.lineWidth=1;c.beginPath();c.moveTo(A.x,A.y);c.lineTo(cx,cy);c.lineTo(B.x,B.y);c.stroke();
+  c.beginPath();c.arc(cx,cy,R*0.26,-TH0,-th1,true);c.stroke();
+  if(dth>0.4){const q=P(thm,R*0.4);label(c,'Δθ',q.x,q.y,C.soft,'center');}
+  const rl=P(TH0-0.14,R*0.55);label(c,'r',rl.x,rl.y,C.soft,'center');
+  // Bogen Δs
+  c.strokeStyle=C.y;c.lineWidth=3.5;circlePath(c,cx,cy,R,TH0,th1);
+  if(dth>0.4){const q=P(thm,R*0.86);label(c,'Δs',q.x,q.y,C.y,'center');}
+  // mittlere Beschleunigung, in der Bogenmitte angesetzt: zeigt genau zu M
+  const fac=dth>1e-9?Math.sin(dth/2)/(dth/2):1,La=R*0.42*fac;
+  c.strokeStyle=C.a;c.lineWidth=1;c.setLineDash([2,4]);c.beginPath();c.moveTo(Mid.x,Mid.y);c.lineTo(cx,cy);c.stroke();c.setLineDash([]);
+  arrow(c,Mid.x,Mid.y,Mid.x-La*Math.cos(thm),Mid.y+La*Math.sin(thm),C.a,2.6);
+  // v1 und v2
+  const Lv=R*0.62,dir=a=>({x:Math.cos(a+Math.PI/2),y:-Math.sin(a+Math.PI/2)});
+  const d1=dir(TH0),d2=dir(th1);
+  arrow(c,A.x,A.y,A.x+d1.x*Lv,A.y+d1.y*Lv,C.v,2.6);arrow(c,B.x,B.y,B.x+d2.x*Lv,B.y+d2.y*Lv,C.v,2.6);
+  label(c,'v₁',A.x+d1.x*Lv+Math.cos(TH0)*12,A.y+d1.y*Lv-Math.sin(TH0)*12,C.v,'center');
+  label(c,'v₂',B.x+d2.x*Lv+Math.cos(th1)*12,B.y+d2.y*Lv-Math.sin(th1)*12,C.v,'center');
+  ball(c,cx,cy,C.ink,2.5);label(c,'M',cx,cy+12,C.soft,'center');
+  ball(c,A.x,A.y,C.x,5);ball(c,B.x,B.y,C.x,6);
+  const la=P(TH0-0.13,R+13),lb=P(th1+0.13,R+13);label(c,'A',la.x,la.y,C.ink,'center');label(c,'B',lb.x,lb.y,C.ink,'center');
+  // Vektordreieck rechts
+  const xl=v.X(p.r*1.32),xr=v.X(v.b.xmax),ww=xr-xl;
+  const Lt=Math.min(150,0.36*ww,0.38*v.H),ox=xl+0.6*ww,oy=cy+Lt*0.12;
+  const T1={x:ox+d1.x*Lt,y:oy+d1.y*Lt},T2={x:ox+d2.x*Lt,y:oy+d2.y*Lt};
+  if(s.reveal){c.fillStyle=tint;c.beginPath();c.moveTo(ox,oy);c.lineTo(T1.x,T1.y);c.lineTo(T2.x,T2.y);c.closePath();c.fill();}
+  c.strokeStyle=C.soft;c.lineWidth=1;c.beginPath();c.arc(ox,oy,Lt*0.24,-(TH0+Math.PI/2),-(th1+Math.PI/2),true);c.stroke();
+  if(dth>0.4){const m=dir(thm);label(c,'Δθ',ox+m.x*Lt*0.36,oy+m.y*Lt*0.36,C.soft,'center');}
+  arrow(c,ox,oy,T1.x,T1.y,C.v,2.6);arrow(c,ox,oy,T2.x,T2.y,C.v,2.6);
+  arrow(c,T1.x,T1.y,T2.x,T2.y,C.a,2.8);
+  // Beschriftungen ausserhalb des Dreiecks
+  const n1={x:Math.cos(TH0),y:-Math.sin(TH0)},n2={x:Math.cos(th1),y:-Math.sin(th1)};
+  label(c,'v₁',ox+d1.x*Lt*0.6+n1.x*13,oy+d1.y*Lt*0.6+n1.y*13,C.v,'center');
+  label(c,'v₂',ox+d2.x*Lt*0.6-n2.x*13,oy+d2.y*Lt*0.6-n2.y*13,C.v,'center');
+  const mm=dir(thm);label(c,'Δv',(T1.x+T2.x)/2+mm.x*16,(T1.y+T2.y)/2+mm.y*16,C.a,'center');
+  label(c,'Δv = v₂ − v₁',xl+ww/2,v.Y(v.b.ymax)+2,C.ink,'center');
+  label(c,v.W<600?'a = Δv/Δt (Richtung wie Δv)':'mittlere Beschleunigung a = Δv/Δt (gleiche Richtung wie Δv)',v.padL,v.H-13,C.a);
+}
+
+function drawLos(c,v,s){
+  const p=cur.p,b=v.b,cx=v.X(0),cy=v.Y(0),R=p.r*v.s,rel=s.tRel;
+  // Tischplatte
+  c.fillStyle='#FBF8F1';c.strokeStyle=C.board;c.lineWidth=2;
+  c.beginPath();c.rect(v.X(b.xmin),v.Y(b.ymax),v.X(b.xmax)-v.X(b.xmin),v.Y(b.ymin)-v.Y(b.ymax));c.fill();c.stroke();
+  c.save();c.beginPath();c.rect(v.X(b.xmin),v.Y(b.ymax),v.X(b.xmax)-v.X(b.xmin),v.Y(b.ymin)-v.Y(b.ymax));c.clip();
+  c.strokeStyle=C.ghost;c.lineWidth=1.2;c.setLineDash([4,4]);circlePath(c,cx,cy,R,0,TAU);c.setLineDash([]);
+  const tc=rel===null?t:rel,qc=p.pos(tc),vc=p.vel(tc);
+  const q=rel===null?qc:{x:qc.x+vc.vx*(t-rel),y:qc.y+vc.vy*(t-rel)};
+  const bx=v.X(q.x),by=v.Y(q.y);
+  // Erklärung: richtiger Loslasspunkt, Tangente, rechter Winkel
+  if(s.explain){
+    const ia=idealAngle(),I={x:v.X(p.r*Math.cos(ia)),y:v.Y(p.r*Math.sin(ia))};
+    c.strokeStyle=C.a;c.lineWidth=1.2;c.setLineDash([6,4]);c.beginPath();c.moveTo(cx,cy);c.lineTo(I.x,I.y);c.lineTo(v.X(s.xT),v.Y(s.yT));c.stroke();c.setLineDash([]);
+    const ur={x:Math.cos(ia),y:-Math.sin(ia)},ut={x:-Math.sin(ia),y:-Math.cos(ia)},k=9;
+    c.beginPath();c.moveTo(I.x-ur.x*k,I.y-ur.y*k);c.lineTo(I.x-ur.x*k+ut.x*k,I.y-ur.y*k+ut.y*k);c.lineTo(I.x+ut.x*k,I.y+ut.y*k);c.stroke();
+    ball(c,I.x,I.y,C.a,5);
+  }
+  // Ziel
+  const zx=v.X(s.xT),zy=v.Y(s.yT),zr=HITR*v.s,done=rel!==null&&t>=cur.T-1e-9;
+  c.fillStyle=done&&s.res.hit?C.ok:C.ziel;c.beginPath();c.arc(zx,zy,zr,0,7);c.fill();
+  c.fillStyle='#fff';c.beginPath();c.arc(zx,zy,zr*0.62,0,7);c.fill();
+  c.fillStyle=done&&s.res.hit?C.ok:C.ziel;c.beginPath();c.arc(zx,zy,zr*0.28,0,7);c.fill();
+  label(c,'Ziel',zx,zy-zr-9,C.ziel,'center');
+  // Spur
+  c.strokeStyle=C.ink;c.lineWidth=2.2;const w=p.ang(tc);if(w>1e-6)circlePath(c,cx,cy,R,Math.max(0,w-TAU),w);
+  if(rel!==null){c.beginPath();c.moveTo(v.X(qc.x),v.Y(qc.y));c.lineTo(bx,by);c.stroke();
+    // wo der Ball mit Faden jetzt wäre
+    const g=p.pos(t);c.globalAlpha=.45;c.strokeStyle=C.ghost;c.lineWidth=1.2;c.beginPath();c.moveTo(cx,cy);c.lineTo(v.X(g.x),v.Y(g.y));c.stroke();ball(c,v.X(g.x),v.Y(g.y),C.ghost,6);c.globalAlpha=1;
+    ball(c,v.X(qc.x),v.Y(qc.y),C.soft,3.5);
+  }else{
+    c.strokeStyle=C.ink;c.lineWidth=1.5;c.beginPath();c.moveTo(cx,cy);c.lineTo(bx,by);c.stroke();
+    if(s.tangent){c.strokeStyle=C.v;c.lineWidth=1;c.setLineDash([5,5]);c.beginPath();c.moveTo(bx,by);c.lineTo(bx+vc.vx/p.v*2000,by-vc.vy/p.v*2000);c.stroke();c.setLineDash([]);}
+  }
+  ball(c,cx,cy,C.ink,3.5);
+  const k=14;arrow(c,bx,by,bx+vc.vx*k,by-vc.vy*k,C.v,2.6);
+  label(c,'v',bx+vc.vx*k+vc.vx/p.v*9,by-vc.vy*k-vc.vy/p.v*9,C.v,'center');
+  ball(c,bx,by,C.ink,6);
+  c.restore();
+  const nw=v.W<600;
+  if(rel!==null)label(c,nw?'Faden gerissen: a = 0, v bleibt gleich':'Faden gerissen: keine Beschleunigung mehr, v bleibt nach Betrag und Richtung gleich',v.padL,v.H-13,C.soft);
+  else label(c,nw?'Faden hält: a_R zeigt zur Mitte':'Faden hält: a_R zeigt zur Mitte, die Richtung von v dreht sich',v.padL,v.H-13,C.soft);
+  const bn=$('banner');
+  if(done){
+    if(!s.res.counted){s.res.counted=true;s.tries++;if(s.res.hit)s.hits++;}
+    bn.className='banner '+(s.res.hit?'ok':'bad');
+    bn.textContent=s.res.hit?'Treffer!':'Daneben: '+fmt(s.res.deg,0)+'° zu '+(s.res.early?'früh':'spät')+' losgelassen';
+  }else bn.className='banner';
+}
+
+function drawMess(c,v,s){
+  gridAxes(c,v);
+  c.strokeStyle=C.grid;c.lineWidth=1.5;
+  for(const r of seriesRows())if(r.r!==s.r)circlePath(c,v.X(0),v.Y(0),r.r*v.s,0,TAU);
+  drawOnCircle(c,v,cur.p,{vec:true,strobe:false,shadow:false});
+  if(t>=cur.T-1e-9&&!cur.logged){cur.logged=true;logMess(s.r,s.v);}
+}
+function seriesRows(){const s=S.mess;return s.rows.filter(r=>s.vary==='v'?r.r===s.r:r.v===s.v).sort((a,b)=>s.vary==='v'?a.v-b.v:a.r-b.r);}
+function logMess(r,vv){
+  const s=S.mess;
+  s.rows=s.rows.filter(q=>!(q.r===r&&q.v===vv));
+  s.rows.push({r,v:vv,T:TAU*r/vv,a:vv*vv/r});renderMTable();
+}
+
+function drawLabor(c,v,s){
+  const p=cur.p,W=v.W,H=v.H,cx=W/2,cy=H/2+8,Ro=Math.min(W*0.36,(H-96)/2),w=p.ang(t);
+  // Schüssel und Korb
+  c.fillStyle='#EEF1EC';c.strokeStyle=C.ink;c.lineWidth=2;c.beginPath();c.arc(cx,cy,Ro,0,TAU);c.fill();c.stroke();
+  c.fillStyle='#fff';c.strokeStyle=C.rule;c.lineWidth=1.5;c.beginPath();c.arc(cx,cy,Ro*0.9,0,TAU);c.fill();c.stroke();
+  c.strokeStyle=C.rule;c.lineWidth=2;
+  for(let i=0;i<24;i++){const a=w+i*TAU/24;c.beginPath();c.moveTo(cx+Ro*0.76*Math.cos(a),cy-Ro*0.76*Math.sin(a));c.lineTo(cx+Ro*0.87*Math.cos(a),cy-Ro*0.87*Math.sin(a));c.stroke();}
+  // feste Marke an der Schüssel und mitdrehende Marke am Korb (zum Zählen)
+  c.strokeStyle=C.ink;c.lineWidth=3;c.beginPath();c.moveTo(cx+Ro,cy);c.lineTo(cx+Ro+12,cy);c.stroke();
+  ball(c,cx+Ro*0.9*Math.cos(w),cy-Ro*0.9*Math.sin(w),C.y,5);
+  // Handy
+  const rp=Ro*0.5,hx=cx+rp*Math.cos(w),hy=cy-rp*Math.sin(w);
+  c.strokeStyle=C.a;c.lineWidth=1.2;c.setLineDash([5,4]);c.beginPath();c.moveTo(cx,cy);c.lineTo(hx,hy);c.stroke();c.setLineDash([]);
+  c.save();c.translate(hx,hy);c.rotate(-w);
+  c.fillStyle=C.ink;c.beginPath();c.roundRect?c.roundRect(-13,-26,26,52,4):c.rect(-13,-26,26,52);c.fill();
+  c.fillStyle='#8FB3E8';c.fillRect(-10,-21,20,42);
+  c.restore();
+  ball(c,hx,hy,C.a,3.5);
+  ball(c,cx,cy,C.ink,6);ball(c,cx,cy,'#fff',2.5);
+  label(c,'r = ?',cx+rp*0.5*Math.cos(w)+Math.sin(w)*14,cy-rp*0.5*Math.sin(w)+Math.cos(w)*14,C.a,'center');
+  // Zähler
+  const n=Math.min(10,Math.floor(t/p.T+1e-9));
+  c.fillStyle=C.ink;c.textAlign='left';c.textBaseline='middle';text(c,'Umläufe: '+n+' / 10',v.padL,46,16);
+  if(t>=cur.T-1e-9){
+    if(!cur.meas){
+      cur.meas={t10:Math.round((10*p.T+(Math.random()-0.5)*0.1)*100)/100,a:Math.round(p.a*(1+(Math.random()-0.5)*0.03)*100)/100};
+      s.shots.push({p:s.p,t10:cur.meas.t10,a:cur.meas.a});renderBTable();
+    }
+    label(c,'Messung fertig: in der Tabelle eingetragen',v.padL,H-13,C.ok);
+  }else label(c,'rot: Marke am Korb · Strich rechts: feste Marke',v.padL,H-13,C.soft);
+}
+
+// ---------- Readout ----------
+function tiles(arr){
+  const r=$('readout');
+  if(r.children.length!==arr.length){r.innerHTML=arr.map(()=>'<div class="tile"><small></small><b></b></div>').join('');}
+  arr.forEach((a,i)=>{const el=r.children[i];el.className='tile '+(a.cls||'');if(el.firstChild.innerHTML!==a.l)el.firstChild.innerHTML=a.l;el.lastChild.textContent=a.v;});
+}
+function updateReadout(){
+  const s=S[mode],p=cur.p;
+  if(mode==='kreis'){
+    const deg=p.ang(t)*180/Math.PI;
+    tiles([{l:'Umlaufzeit <i>T</i>',v:fmt(p.T,2)+' s'},{l:'Frequenz <i>f</i> = 1/<i>T</i>',v:fmt(p.f,3)+' Hz'},
+      {l:'Tempo <i>v</i> = 2π·<i>r</i>/<i>T</i>',v:fmt(p.v,2)+' m/s',cls:'v'},{l:AR+' = <i>v</i>²/<i>r</i>',v:fmt(p.a,2)+' m/s² = '+fmt(p.a/G,2)+' g',cls:'g long'},
+      {l:'Winkel · Umläufe',v:fmt(deg%360,0)+'° · '+fmt(t/p.T,2)},{l:'Weg <i>s</i> = <i>v</i>·<i>t</i>',v:fmt(p.v*t,2)+' m'}]);
+  }else if(mode==='dv'){
+    const d=dvValues();
+    tiles([{l:'Winkel Δθ',v:fmt(d.deg,d.deg<10?2:1)+'°'},{l:'Bogen Δ<i>s</i> = <i>v</i>·Δ<i>t</i>',v:fmt(d.ds,3)+' m',cls:'y'},{l:'Δ<i>v</i> (Betrag)',v:fmt(d.dv,3)+' m/s',cls:'g'},
+      {l:'Δ<i>v</i>/Δ<i>t</i>',v:fmt(d.am,3)+' m/s²',cls:'g'},{l:'<i>v</i>²/<i>r</i>',v:s.reveal?fmt(p.a,3)+' m/s²':'?'},{l:'Abweichung',v:s.reveal?fmt((1-d.am/p.a)*100,2)+' %':'?'}]);
+  }else if(mode==='los'){
+    const rel=s.tRel,tc=rel===null?t:rel,qc=p.pos(tc),vc=p.vel(tc);
+    const q=rel===null?qc:{x:qc.x+vc.vx*(t-rel),y:qc.y+vc.vy*(t-rel)};
+    tiles([{l:'Tempo <i>v</i>',v:fmt(p.v,1)+' m/s',cls:'v'},{l:'Umlaufzeit <i>T</i>',v:fmt(p.T,2)+' s'},{l:'Losgelassen bei',v:rel===null?'–':fmt(s.res.ang*180/Math.PI,0)+'°'},
+      {l:'Strecke seit dem Loslassen',v:rel===null?'–':fmt(p.v*(t-rel),2)+' m'},{l:'Abstand Ball–Ziel',v:fmt(Math.hypot(q.x-s.xT,q.y-s.yT),2)+' m',cls:'z'},{l:'Treffer / Versuche',v:s.hits+' / '+s.tries}]);
+  }else if(mode==='mess'){
+    tiles([{l:'Radius <i>r</i>',v:fmt(p.r,1)+' m'},{l:'Tempo <i>v</i>',v:fmt(p.v,1)+' m/s',cls:'v'},{l:'Umlaufzeit <i>T</i> = 2π·<i>r</i>/<i>v</i>',v:fmt(p.T,2)+' s'},
+      {l:'Frequenz <i>f</i>',v:fmt(p.f,3)+' Hz'},{l:'Sensor: '+AR,v:fmt(p.a,2)+' m/s²',cls:'g'},{l:AR+' in Vielfachen von <i>g</i>',v:fmt(p.a/G,2)+' g'}]);
+  }else{
+    const m=cur.meas;
+    tiles([{l:'Abstand <i>r</i>',v:s.solved?fmt(s.dev.r*100,1)+' cm':'unbekannt'},{l:'Drehstufe',v:String(s.p)},{l:'Umläufe gezählt',v:Math.min(10,Math.floor(t/p.T+1e-9))+' / 10'},
+      {l:'Stoppuhr: 10 Umläufe',v:m?fmt(m.t10,2)+' s':'–'},{l:'Sensor: '+AR,v:m?fmt(m.a,2)+' m/s²':'–',cls:'g'},{l:'Messungen',v:String(s.shots.length)}]);
+  }
+}
+function dvValues(){
+  const p=cur.p,dth=p.ang(t),dv=2*p.v*Math.sin(dth/2);
+  return{deg:dth*180/Math.PI,dt:t,ds:p.v*t,dv,am:dv/t};
+}
+
+// ---------- Diagramme ----------
+function drawDiagram(cv,o){
+  const {c,W,H}=fit(cv,o.h||250);c.clearRect(0,0,W,H);
+  const padL=46,padR=14,padT=28,padB=32;
+  let ymin=Infinity,ymax=-Infinity;
+  for(const s of o.series)for(let i=0;i<=160;i++){const y=s.f(o.tmax*i/160);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y);}
+  if(ymin>0)ymin=0;if(ymax<0)ymax=0;if(ymax-ymin<1e-9)ymax=ymin+1;
+  const mg=(ymax-ymin)*0.08;ymax+=mg;if(ymin<0)ymin-=mg;
+  const X=tt=>padL+(W-padL-padR)*tt/o.tmax,Y=y=>H-padB-(H-padT-padB)*(y-ymin)/(ymax-ymin);
+  const ts=niceStep(o.tmax/5),ys=niceStep((ymax-ymin)/5);
+  c.strokeStyle=C.grid;c.lineWidth=1;c.font='11px '+FONT;c.fillStyle=C.soft;c.textAlign='center';c.textBaseline='top';
+  for(let tt=0;tt<=o.tmax+1e-9;tt+=ts){c.beginPath();c.moveTo(X(tt),padT);c.lineTo(X(tt),H-padB);c.stroke();c.fillText(fmt(tt,ts<0.1?2:ts<1?1:0),X(tt),H-padB+4);}
+  c.textAlign='right';c.textBaseline='middle';
+  for(let y=Math.ceil(ymin/ys)*ys;y<=ymax+1e-9;y+=ys){c.beginPath();c.moveTo(padL,Y(y));c.lineTo(W-padR,Y(y));c.stroke();c.fillText(fmt(y,ys<1?1:0),padL-5,Y(y));}
+  c.strokeStyle=C.ink;c.lineWidth=1.2;c.beginPath();c.moveTo(padL,padT);c.lineTo(padL,H-padB);c.lineTo(W-padR,H-padB);c.stroke();
+  if(ymin<0){c.strokeStyle=C.rule;c.beginPath();c.moveTo(padL,Y(0));c.lineTo(W-padR,Y(0));c.stroke();}
+  c.fillStyle=C.ink;c.font='12px '+FONT;c.textAlign='right';c.textBaseline='top';c.fillText('t (s)',W-padR,H-padB+16);
+  const items=[{txt:o.ylabel,color:C.ink},...o.series.map(s=>({txt:s.label,color:s.color}))];
+  let lx=W-padR;c.textAlign='right';c.textBaseline='top';
+  for(const it of items.slice().reverse()){c.fillStyle=it.color;lx-=text(c,it.txt,lx,padT-20,12)+14;}
+  for(const s of o.series){
+    const drawPath=(t1)=>{const n=Math.max(8,Math.ceil(200*t1/o.tmax));c.beginPath();for(let i=0;i<=n;i++){const tt=t1*i/n;i?c.lineTo(X(tt),Y(s.f(tt))):c.moveTo(X(tt),Y(s.f(tt)));}c.stroke();};
+    c.strokeStyle=s.color;c.setLineDash(s.dash||[]);c.lineWidth=1.2;c.globalAlpha=.25;drawPath(o.tmax);c.globalAlpha=1;
+    c.lineWidth=2.2;if(o.tcur>0)drawPath(o.tcur);c.setLineDash([]);
+    ball(c,X(o.tcur),Y(s.f(o.tcur)),s.color,4);
+  }
+  cv._map={X,padL,padR,W,tmax:o.tmax};
+}
+function drawLower(){
+  const p=cur.p;
+  if(mode==='kreis'){
+    drawDiagram($('k-dx'),{tmax:cur.T,tcur:t,ylabel:'Ort (m)',series:[{f:tt=>p.pos(tt).x,color:C.x,label:'x'},{f:tt=>p.pos(tt).y,color:C.y,label:'y'}]});
+    drawDiagram($('k-dv'),{tmax:cur.T,tcur:t,ylabel:'v (m/s)',series:[{f:tt=>p.vel(tt).vx,color:C.x,label:'v_x'},{f:tt=>p.vel(tt).vy,color:C.y,label:'v_y'},{f:()=>p.v,color:C.v,label:'|v|',dash:[5,4]}]});
+    drawDiagram($('k-da'),{tmax:cur.T,tcur:t,ylabel:'a (m/s²)',series:[{f:tt=>p.acc(tt).ax,color:C.x,label:'a_x'},{f:tt=>p.acc(tt).ay,color:C.y,label:'a_y'},{f:()=>p.a,color:C.a,label:'|a| = a_R',dash:[5,4]}]});
+  }else if(mode==='mess')drawMChart();
+}
+
+// ---------- Tabellen & Charts ----------
+function renderDTable(){
+  const s=S.dv,tb=$('d-table').tBodies[0];
+  tb.innerHTML=s.rows.length?s.rows.map((r,i)=>'<tr'+(i===s.rows.length-1?' class="hl"':'')+'><td>'+fmt(r.deg,r.deg<10?2:1)+'</td><td>'+fmt(r.dt,r.dt<0.1?4:3)+'</td><td>'+fmt(r.ds,3)+'</td><td>'+fmt(r.dv,3)+'</td><td>'+fmt(r.am,3)+'</td><td class="rev">'+fmt(r.a,3)+'</td><td class="rev">'+fmt((1-r.am/r.a)*100,2)+' %</td></tr>').join('')
+    :'<tr><td class="empty" colspan="7">Noch kein Eintrag. «In die Tabelle eintragen», dann «Δt halbieren» und wieder eintragen.</td></tr>';
+}
+function renderMTable(){
+  const s=S.mess,rows=seriesRows(),tb=$('m-table').tBodies[0];
+  tb.innerHTML=rows.length?rows.map(r=>'<tr'+(r.r===s.r&&r.v===s.v?' class="hl"':'')+'><td>'+fmt(r.r,1)+'</td><td class="cv">'+fmt(r.v,1)+'</td><td>'+fmt(r.T,2)+'</td><td>'+fmt(r.a,2)+'</td><td class="rev">'+fmt(r.v,1)+'² / '+fmt(r.r,1)+' = '+fmt(r.v*r.v/r.r,2)+'</td></tr>').join('')
+    :'<tr><td class="empty" colspan="5">Noch kein Umlauf bei '+(s.vary==='v'?'r = '+fmt(s.r,1)+' m':'v = '+fmt(s.v,1)+' m/s')+'. Start drücken und einen Umlauf laufen lassen, oder «Ganze Messreihe».</td></tr>';
+  $('m-title').innerHTML=s.vary==='v'?'Messreihe: '+AR+' in Abhängigkeit vom Tempo <i>v</i> (Radius fest)':'Messreihe: '+AR+' in Abhängigkeit vom Radius <i>r</i> (Tempo fest)';
+  $('m-charttitle').textContent=s.vary==='v'?'Beschleunigung–Tempo-Diagramm':'Beschleunigung–Radius-Diagramm';
+}
+function drawMChart(){
+  const s=S.mess,cv=$('m-chart'),{c,W,H}=fit(cv,300);c.clearRect(0,0,W,H);
+  const padL=48,padR=14,padT=40,padB=34,byV=s.vary==='v';
+  const xmax=byV?10:5,ymax=(byV?100/s.r:s.v*s.v/0.5)*1.1,xs=byV?2:1,ys=niceStep(ymax/5);
+  const X=x=>padL+(W-padL-padR)*x/xmax,Y=y=>H-padB-(H-padT-padB)*y/ymax;
+  c.strokeStyle=C.grid;c.lineWidth=1;c.font='11px '+FONT;c.fillStyle=C.soft;c.textAlign='center';c.textBaseline='top';
+  for(let x=0;x<=xmax+1e-9;x+=xs){c.beginPath();c.moveTo(X(x),padT);c.lineTo(X(x),H-padB);c.stroke();c.fillText(String(x),X(x),H-padB+4);}
+  c.textAlign='right';c.textBaseline='middle';
+  for(let y=0;y<=ymax+1e-9;y+=ys){c.beginPath();c.moveTo(padL,Y(y));c.lineTo(W-padR,Y(y));c.stroke();c.fillText(fmt(y,ys<1?1:0),padL-5,Y(y));}
+  c.strokeStyle=C.ink;c.lineWidth=1.2;c.beginPath();c.moveTo(padL,padT);c.lineTo(padL,H-padB);c.lineTo(W-padR,H-padB);c.stroke();
+  c.fillStyle=C.ink;c.textAlign='left';c.textBaseline='top';text(c,'a_R (m/s²)',padL+4,padT-16,12);
+  c.textAlign='right';c.fillText(byV?'v (m/s)':'r (m)',W-padR,H-padB+16);
+  const f=x=>byV?x*x/s.r:s.v*s.v/x;
+  if(s.reveal){
+    c.strokeStyle=C.a;c.lineWidth=2;c.beginPath();let first=true;
+    for(let i=0;i<=200;i++){const x=xmax*i/200;if(!byV&&x<0.45)continue;const y=f(x);first?c.moveTo(X(x),Y(y)):c.lineTo(X(x),Y(y));first=false;}
+    c.stroke();
+    label(c,byV?'a_R = v²/r mit r = '+fmt(s.r,1)+' m (Parabel)':'a_R = v²/r mit v = '+fmt(s.v,1)+' m/s (Hyperbel)',byV?padL+12:W-padR-8,padT+14,C.a,byV?'left':'right');
+  }
+  for(const r of seriesRows())ball(c,X(byV?r.v:r.r),Y(r.a),C.ink,4.5);
+  ball(c,X(byV?s.v:s.r),Y(cur.p.a),C.v,5);   // aktuelle Einstellung
+}
+function renderBTable(){
+  const s=S.labor,tb=$('b-table').tBodies[0];
+  tb.innerHTML=s.shots.length?s.shots.map((r,i)=>{const T=r.t10/10;return '<tr'+(i===s.shots.length-1?' class="hl"':'')+'><td>'+(i+1)+'</td><td>'+r.p+'</td><td>'+fmt(r.t10,2)+'</td><td>'+fmt(r.a,2)+'</td><td class="rev">'+fmt(T,3)+'</td><td class="rev">'+fmt(r.a*T*T/(TAU*TAU)*100,1)+'</td></tr>';}).join('')
+    :'<tr><td class="empty" colspan="6">Noch keine Messung. Drehstufe wählen und «Drehen» drücken (10 Umläufe).</td></tr>';
+}
+function solveB(){
+  const s=S.labor;s.solved=true;$('lower-labor').classList.add('reveal');$('b-a').classList.remove('hidden');
+  $('b-dev').innerHTML='Der Sensor liegt <b><i>r</i> = '+fmt(s.dev.r*100,1)+' cm</b> von der Drehachse entfernt. Die beiden Spalten rechts zeigen <i>T</i> und <i>r</i> aus jeder Messung.';
+  updateReadout();
+}
+
+// ---------- Interaktion ----------
+function setPlayLabel(){
+  const b=$('play'),s=S.los;
+  if(mode==='los')b.textContent=playing?(s.tRel===null?'✂ Loslassen':'… fliegt'):(s.tRel!==null?'▶ Nochmal':'▶ Start');
+  else if(mode==='labor')b.textContent=playing?'❚❚ Stopp':'▶ Drehen';
+  else b.textContent=playing?'❚❚ Stopp':'▶ Start';
+  b.disabled=mode==='los'&&playing&&s.tRel!==null;
+}
+function setMode(m){
+  mode=m;playing=false;
+  document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
+  document.querySelectorAll('.controls').forEach(e=>e.classList.toggle('show',e.id==='ctl-'+m||(e.id==='ctl-common'&&m!=='dv')));
+  document.querySelectorAll('.lower').forEach(e=>e.classList.toggle('show',e.id==='lower-'+m));
+  $('subtitle').textContent=SUB[m];$('intro').innerHTML=INTRO[m];$('hint').textContent=HINT[m];
+  $('assume').innerHTML='<b>Idealisiert:</b> '+ASSUME[m];
+  $('scenetitle').textContent=TITLE[m];
+  $('stage').classList.toggle('wide',m==='dv'||m==='los');
+  $('timebar').classList.toggle('hidden',m==='los');
+  $('tlab').innerHTML=m==='dv'?'Δ<i>t</i> =':'<i>t</i> =';
+  $('scene').style.cursor=m==='dv'||m==='los'?'grab':'';
+  if(m==='dv')renderDTable();if(m==='mess')renderMTable();if(m==='labor')renderBTable();
+  setPlayLabel();
+  build(false);
+}
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.mode);});
+
+function bindPair(idS,idN,obj,key,after){
+  const sl=$(idS),nu=$(idN);
+  const on=src=>{let v=parseFloat(src.value);if(isNaN(v))return;v=Math.min(parseFloat(src.max),Math.max(parseFloat(src.min),v));sl.value=v;nu.value=v;obj[key]=v;after&&after();};
+  sl.addEventListener('input',()=>on(sl));nu.addEventListener('change',()=>on(nu));
+}
+const rebuild=()=>{playing=false;build(false);setPlayLabel();};
+bindPair('k-rs','k-r',S.kreis,'r',rebuild);bindPair('k-Ts','k-T',S.kreis,'T',rebuild);
+const dvChanged=()=>{S.dv.rows=[];renderDTable();rebuild();};
+bindPair('d-rs','d-r',S.dv,'r',dvChanged);bindPair('d-vs','d-v',S.dv,'v',dvChanged);
+bindPair('l-rs','l-r',S.los,'r',rebuild);bindPair('l-vs','l-v',S.los,'v',rebuild);
+const messChanged=()=>{rebuild();renderMTable();};
+bindPair('m-rs','m-r',S.mess,'r',messChanged);bindPair('m-vs','m-v',S.mess,'v',messChanged);
+bindPair('b-ps','b-p',S.labor,'p',()=>{S.labor.f=spinFreq(S.labor.p);rebuild();});
+for(const [id,key] of [['k-vec','vec'],['k-shadow','shadow'],['k-strobe','strobe']])$(id).addEventListener('change',e=>{S.kreis[key]=e.target.checked;draw();});
+$('k-eq').addEventListener('change',e=>$('k-eqbox').classList.toggle('hidden',!e.target.checked));
+$('d-half').addEventListener('click',()=>{t=Math.max(cur.tmin,t/2);draw();});
+$('d-log').addEventListener('click',()=>{const d=dvValues();S.dv.rows.push({...d,a:cur.p.a});renderDTable();});
+$('d-clear').addEventListener('click',()=>{S.dv.rows=[];renderDTable();});
+$('d-reveal').addEventListener('change',e=>{S.dv.reveal=e.target.checked;$('lower-dv').classList.toggle('reveal',e.target.checked);$('d-a').classList.toggle('hidden',!e.target.checked);draw();});
+$('l-tan').addEventListener('change',e=>{S.los.tangent=e.target.checked;draw();});
+$('l-explain').addEventListener('change',e=>{S.los.explain=e.target.checked;$('l-a').classList.toggle('hidden',!e.target.checked);draw();});
+$('m-vary').addEventListener('change',e=>{S.mess.vary=e.target.value;messChanged();});
+$('m-reveal').addEventListener('change',e=>{S.mess.reveal=e.target.checked;$('lower-mess').classList.toggle('reveal',e.target.checked);$('m-a').classList.toggle('hidden',!e.target.checked);draw();});
+$('m-clear').addEventListener('click',()=>{S.mess.rows=[];renderMTable();draw();});
+$('m-serie').addEventListener('click',()=>{const s=S.mess;if(s.vary==='v')for(let x=1;x<=10;x++)logMess(s.r,x);else for(let x=0.5;x<=5.001;x+=0.5)logMess(Math.round(x*10)/10,s.v);draw();});
+$('b-new').addEventListener('click',()=>{newDev();rebuild();});
+$('b-clear').addEventListener('click',()=>{S.labor.shots=[];renderBTable();updateReadout();});
+$('b-solve').addEventListener('click',solveB);
+$('b-check').addEventListener('click',()=>{
+  const s=S.labor,v=parseFloat($('b-in').value),m=$('b-msg');
+  if(isNaN(v)){m.textContent='Bitte einen Wert eingeben.';m.className='msg bad';return;}
+  const rel=Math.abs(v/100-s.dev.r)/s.dev.r;
+  if(rel<=0.05){m.textContent='Richtig! Abweichung '+fmt(rel*100,1)+' %.';m.className='msg ok';solveB();}
+  else if(rel<=0.12){m.textContent='Nahe dran ('+fmt(rel*100,1)+' % daneben). Mehr Messungen, Mittelwert bilden, Rundung prüfen.';m.className='msg near';}
+  else{m.textContent='Noch nicht. Formel und Einheiten prüfen (T = Zeit für einen Umlauf, r in cm).';m.className='msg bad';}
+});
+$('speed').addEventListener('change',e=>speed=parseFloat(e.target.value));
+function togglePlay(){
+  if(mode==='dv')return;
+  if(mode==='los'){
+    const s=S.los;
+    if(!playing){s.tRel=null;s.res=null;t=0;cur.T=Infinity;$('banner').className='banner';playing=true;lastTs=null;setPlayLabel();requestAnimationFrame(tick);}
+    else if(s.tRel===null){release();setPlayLabel();}
+    return;
+  }
+  if(t>=cur.T-1e-9){
+    if(mode==='labor'){S.labor.f=spinFreq(S.labor.p);build(false);}   // neue Messung: etwas anderes Drehtempo
+    t=0;if(mode==='mess')cur.logged=false;
+  }
+  playing=!playing;lastTs=null;setPlayLabel();
+  if(playing)requestAnimationFrame(tick);
+}
+$('play').addEventListener('click',togglePlay);
+$('reset').addEventListener('click',()=>{playing=false;build(false);setPlayLabel();});
+$('tslider').addEventListener('input',e=>{t=parseFloat(e.target.value);if(t>cur.T-0.002)t=cur.T;playing=false;setPlayLabel();draw();});
+function tick(ts){
+  if(!playing)return;
+  if(lastTs!==null)t=Math.min(cur.T,t+Math.min(0.1,(ts-lastTs)/1000)*speed);
+  lastTs=ts;draw();
+  if(t>=cur.T-1e-9){playing=false;setPlayLabel();return;}
+  requestAnimationFrame(tick);
+}
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,select,textarea'))return;
+  if(e.code==='Space'){e.preventDefault();togglePlay();}
+  else if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&isFinite(cur.T)){
+    const d=(e.key==='ArrowRight'?1:-1)*cur.T/100;
+    t=Math.min(cur.T,Math.max(cur.tmin||0,t+d));playing=false;setPlayLabel();draw();}
+  else if(e.key==='r'||e.key==='R'){$('reset').click();}
+});
+// Diagramme: Zeit setzen
+for(const cv of document.querySelectorAll('canvas.dg')){
+  const set=e=>{const m=cv._map;if(!m)return;const r=cv.getBoundingClientRect();const f=(e.clientX-r.left-m.padL)/(m.W-m.padL-m.padR);t=Math.min(cur.T,Math.max(0,f*m.tmax));playing=false;setPlayLabel();draw();};
+  cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);set(e);});
+  cv.addEventListener('pointermove',e=>{if(e.buttons)set(e);});
+}
+// Szene: Ziel ziehen (Modus 3), Punkt B auf dem Kreis ziehen (Modus 2)
+(()=>{const cv=$('scene');let drag=null;
+  const pt=e=>{const r=cv.getBoundingClientRect();return{px:e.clientX-r.left,py:e.clientY-r.top};};
+  const moveB=e=>{const {px,py}=pt(e),p=cur.p;let a=Math.atan2(view.invY(py),view.invX(px))-TH0;a=((a%TAU)+TAU)%TAU;
+    if(a>Math.PI)a=a>1.5*Math.PI?0:Math.PI;t=Math.max(cur.tmin,Math.min(cur.T,a/TAU*p.T));draw();};
+  cv.addEventListener('pointerdown',e=>{if(!view)return;const {px,py}=pt(e);
+    if(mode==='los'&&!(playing&&S.los.tRel!==null)&&Math.hypot(px-view.X(S.los.xT),py-view.Y(S.los.yT))<30)drag='ziel';
+    else if(mode==='dv'){const q=cur.p.pos(t+TH0/TAU*cur.p.T);if(Math.hypot(px-view.X(q.x),py-view.Y(q.y))<26)drag='b';}
+    if(drag){cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';}});
+  cv.addEventListener('pointermove',e=>{if(!drag)return;
+    if(drag==='b'){moveB(e);return;}
+    const {px,py}=pt(e),s=S.los;
+    s.xT=Math.round(view.invX(px)*10)/10;s.yT=Math.round(view.invY(py)*10)/10;playing=false;build(false);setPlayLabel();});
+  const end=()=>{if(drag){drag=null;cv.style.cursor=mode==='dv'||mode==='los'?'grab':'';}};
+  cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+})();
+let lastW=window.innerWidth;
+window.addEventListener('resize',()=>{
+  // Tisch nur neu zuschneiden, wenn sich die Breite ändert und kein Wurf läuft oder ausgewertet ist
+  const wChanged=window.innerWidth!==lastW;lastW=window.innerWidth;
+  if(mode==='los'&&wChanged&&!playing&&S.los.tRel===null){build(false);setPlayLabel();}else draw();
+});
+setMode('kreis');
+</script>
+</body>
+</html>

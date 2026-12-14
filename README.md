@@ -54,6 +54,12 @@ dort hierher kopiert.
   freier Fall gleichzeitig), Affenschuss (Ziel fällt im Schussmoment),
   Reichweite gegen Winkel und virtuelles Labor «g bestimmen» auf einem
   unbekannten Planeten.
+- `kreisbewegung-simulator.html` – Physik Kap. 3.6, gleichförmige
+  Kreisbewegung: v tangential und a_R zum Mittelpunkt mit Diagrammen,
+  Herleitung über Δv = v₂ − v₁ (Δt verkleinern, Δv/Δt → v²/r),
+  Loslassen (Faden reisst, Ball fliegt tangential; Ziel treffen),
+  Messreihen a_R(v) und a_R(r) und virtuelles Labor «Radius bestimmen»
+  (Handy in der Salatschleuder).
 - `ti-nspire.html` – Physik/Algebra Kap. 0, TI-Nspire CX II-T CAS:
   Tutorial und Trainer in zehn Stationen (Lernen mit Tastenfeld und
   Bildschirm-Nachbau, Üben in drei Stufen mit Aufgaben aus den Skripten).
